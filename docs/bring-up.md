@@ -1,0 +1,144 @@
+# Build, flash and check (step 1)
+
+**This has not been run on real hardware yet.** The firmware compiles for
+both chips and its logic is tested on a PC. Everything below that involves a
+board or the printer is what should happen, not what has been seen.
+
+Step 1 does three things: joins your Wi-Fi, notices the printer on USB, and
+shows what the printer offers on a status page. It does not print or scan.
+
+## 1. Install ESP-IDF v5.5.7
+
+ESP-IDF is Espressif's toolkit for building ESP32 firmware. Use exactly
+version v5.5.7. On Linux or macOS:
+
+```
+mkdir -p ~/esp
+cd ~/esp
+git clone -b v5.5.7 --recursive https://github.com/espressif/esp-idf.git
+cd esp-idf
+./install.sh esp32s3,esp32s2
+```
+
+Then, in every new terminal before you build:
+
+```
+. ~/esp/esp-idf/export.sh
+```
+
+On Windows, use Espressif's installer and pick v5.5.7. Espressif's own
+instructions are linked from
+<https://github.com/espressif/esp-idf/tree/v5.5.7#setting-up-esp-idf>.
+
+## 2. Put in your Wi-Fi
+
+From the top folder of this repository:
+
+```
+cp firmware/sdkconfig.defaults.local.example firmware/sdkconfig.defaults.local
+```
+
+Open `firmware/sdkconfig.defaults.local` and type your Wi-Fi name and
+password between the quotes. The ESP32 only joins 2.4 GHz Wi-Fi.
+
+Git ignores this file, so the password stays on your computer. It is built
+into the firmware.
+
+**If you change this file later**, delete `firmware/sdkconfig` and build
+again. Otherwise the old values stay in use.
+
+## 3. Build and flash
+
+Wire the board first: [hardware.md](hardware.md). Connect the board's "UART"
+socket to your computer.
+
+For an ESP32-S3:
+
+```
+idf.py -C firmware build
+idf.py -C firmware flash monitor
+```
+
+For an ESP32-S2, run this once before the two commands above:
+
+```
+idf.py -C firmware set-target esp32s2
+```
+
+`flash` finds the serial port by itself. If it picks the wrong one, name it:
+`idf.py -C firmware -p /dev/ttyUSB0 flash monitor` (on Windows, `-p COM5`).
+Leave the log view with `Ctrl+]`.
+
+The first build downloads one extra component (mDNS) and takes a few minutes.
+
+## 4. What you should see
+
+In the serial log, in roughly this order:
+
+```
+bridge: Printer bridge <version> starting
+usb: Waiting for a USB device
+wifi: Joining Wi-Fi "<your Wi-Fi name>"
+status: Status page ready on port 80
+wifi: Connected. Status page: http://printer-bridge.local/ or http://192.168.x.x/
+usb: USB device found: 04f9:0474 "Brother" "DCP-T220", full speed, 3 interface(s). IPP over USB: yes
+```
+
+The number of interfaces may differ. The last line appears once the printer
+is switched on and plugged in.
+
+Then open <http://printer-bridge.local/> on a phone or computer on the same
+Wi-Fi. If the name does not work, use the IP address from the log. The page
+should show the chain "You, Wi-Fi, Bridge, USB, Printer" with both links
+solid, and the line **IPP over USB: yes**.
+
+The page has no password. Anyone on your Wi-Fi can read it.
+
+## 5. Checks
+
+Please try each one and note what happened.
+
+- [ ] **Printer found.** With the printer on and plugged in, the page shows
+      its name and "IPP over USB: yes".
+- [ ] **Printer switched off.** Switch the printer off, or pull its USB
+      cable. Within a few seconds the page says "No printer found". The
+      bridge must not restart: the "running for" time at the bottom keeps
+      counting, and the log shows `USB device removed` with no new
+      `starting` line. Switch the printer on again: it is found again.
+- [ ] **Wi-Fi missing.** Switch your Wi-Fi router off and restart the board.
+      The serial log should show `Not connected to Wi-Fi ... Trying again in
+      1 s`, with the wait doubling up to 30 s, and still report the printer.
+      No restart loop. Switch the router back on: the bridge connects by
+      itself within about half a minute.
+- [ ] **Wrong password** (optional, needs a rebuild). The log should say
+      `the Wi-Fi refused the bridge. Check the password` and keep trying.
+- [ ] **Wi-Fi name never set** (optional, needs a rebuild without the
+      settings file). The log should say `The Wi-Fi name is not set`, the
+      bridge should not restart, and the printer should still be reported
+      in the serial log.
+- [ ] **Something else plugged in.** Plug a USB stick in place of the
+      printer. The page should show it, with "IPP over USB: no".
+
+## 6. What to send back
+
+Whether it worked or not, send me these two, saved from the browser:
+
+- <http://printer-bridge.local/status.json>
+- <http://printer-bridge.local/log.txt>
+
+They contain your Wi-Fi name, the bridge's IP address and the printer's
+serial number. They do not contain the Wi-Fi password.
+
+If the status page never appears, send the serial log from the terminal
+instead, and the name of your board.
+
+## If something goes wrong
+
+| What you see | Likely cause |
+|---|---|
+| `The Wi-Fi name is not set` in the log | No `sdkconfig.defaults.local`, or it was changed after the first build. Delete `firmware/sdkconfig`, then build and flash again. |
+| `no Wi-Fi with that name in range` | Misspelt name, or the Wi-Fi is 5 GHz only. |
+| `the Wi-Fi refused the bridge` | Wrong password. |
+| Wi-Fi fine, but the page says "No printer found" | The printer is off, or it gets no 5 V on its USB cable. See the 5 V rule in [hardware.md](hardware.md). |
+| "IPP over USB: no" with the printer plugged in | The printer does not offer what the bridge needs. Send me `/status.json`; the design has a fallback. |
+| `printer-bridge.local` does not open | Use the IP address from the log. Some networks block `.local` names. |

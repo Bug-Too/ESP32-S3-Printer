@@ -2,6 +2,7 @@
 build/
 firmware/build/
 firmware/managed_components/
+firmware/dependencies.lock
 
 # Generated ESP-IDF configuration. It contains the Wi-Fi password after a build.
 firmware/sdkconfig
