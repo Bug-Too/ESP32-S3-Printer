@@ -1,0 +1,151 @@
+# Orange Pi setup
+
+`setup-orangepi.sh` prepares the Orange Pi 5 (or any Debian or Ubuntu family
+computer) to print and scan through the printer bridge.
+
+**This is a first draft. It has not been run on a real Orange Pi yet.** Its
+logic is tested against stand-ins for the system tools
+(`host/test-setup-orangepi.sh`), which is not the same thing.
+
+## Commands
+
+Run these from the top folder of this repository.
+
+| Command | What it does | Needs sudo |
+|---|---|---|
+| `host/setup-orangepi.sh packages` | Installs CUPS, Avahi, SANE, `sane-airscan` and `curl` with `apt-get`. | yes |
+| `host/setup-orangepi.sh printer` | Turns on printer sharing in CUPS and adds a print queue that points at the bridge. | yes |
+| `host/setup-orangepi.sh scanner` | Tells the scanning software where the scanner is. | yes |
+| `host/setup-orangepi.sh check` | Shows what the bridge, the print queue and the scanner report. Changes nothing. | no |
+
+Settings are environment variables:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `BRIDGE_HOST` | `printer-bridge.local` | Where the bridge is. An IP address works too. |
+| `BRIDGE_PORT` | `631` | The bridge's print and scan port. |
+| `QUEUE` | `DCP-T220-bridge` | Name of the print queue. |
+
+With sudo, put the settings after `sudo`:
+
+```
+sudo QUEUE=Hallway-printer host/setup-orangepi.sh printer
+```
+
+## What it changes, and what it never does
+
+- `packages` installs software.
+- `printer` runs `cupsctl --share-printers`, so printers you have marked as
+  shared become visible on your home network. It then adds one new queue.
+  Undo sharing with `sudo cupsctl --no-share-printers`.
+- `scanner` writes one file: `/etc/sane.d/airscan.conf.d/<QUEUE>.conf`.
+
+It never changes or removes a print queue that already exists. If the name is
+taken by a queue that points somewhere else, it stops and changes nothing.
+It never installs `ipp-usb` and it never installs Brother software.
+
+## When each command is useful
+
+The bridge firmware is built in steps (see the design document).
+
+| Firmware step | What works on the Orange Pi |
+|---|---|
+| 1, Detect (this is where the firmware is now) | `packages` and `check`. `check` shows whether the bridge sees the printer. |
+| 2, Print | `printer`. It needs the printer switched on and answering through the bridge at that moment. |
+| 3, Scan | `scanner`, then `scanimage -L` lists the scanner. |
+
+Until step 2 exists, the bridge has nothing listening on port 631, so
+`printer` fails with a message and `scanner` writes a file that leads nowhere
+yet.
+
+Scanning from the iPhone and from Windows or macOS needs two more programs on
+the Orange Pi (a scan web page, and AirSane). They come with step 3 and are
+not part of this script yet.
+
+## Optional: check over the cable first
+
+You can prove the Orange Pi half before the bridge can print or scan, with the
+printer still on its USB cable. The Linux program `ipp-usb` stands in for the
+bridge. It answers four open questions at once: whether your printer really
+offers IPP over USB, whether scanning works that way, whether the generic
+driver prints well, and whether your Orange Pi's system has the packages.
+
+> **Read this before you start.** While `ipp-usb` is installed it takes over
+> the printer's USB connection. A print queue that uses Brother's own driver
+> over USB can stop working until you remove `ipp-usb` again. The last step
+> below removes it.
+
+1. Install the software, then `ipp-usb`:
+
+   ```
+   sudo host/setup-orangepi.sh packages
+   sudo apt-get install -y ipp-usb
+   ```
+
+2. Plug the printer into the Orange Pi by USB and switch it on. Check that
+   `ipp-usb` found it:
+
+   ```
+   curl -s http://localhost:60000/eSCL/ScannerCapabilities | head
+   ```
+
+   You should see some XML. If nothing answers, look in
+   `/var/log/ipp-usb/main.log` for the port it chose and use that number in
+   place of `60000` below.
+
+3. Point the script at `ipp-usb`:
+
+   ```
+   sudo BRIDGE_HOST=localhost BRIDGE_PORT=60000 QUEUE=DCP-T220-cable host/setup-orangepi.sh printer
+   sudo BRIDGE_HOST=localhost BRIDGE_PORT=60000 QUEUE=DCP-T220-cable host/setup-orangepi.sh scanner
+   BRIDGE_HOST=localhost BRIDGE_PORT=60000 QUEUE=DCP-T220-cable host/setup-orangepi.sh check
+   ```
+
+4. Test print:
+
+   ```
+   echo "Hello from the Orange Pi" | lp -d DCP-T220-cable
+   ```
+
+   Then print a photo or a PDF with `lp -d DCP-T220-cable yourfile.pdf` and
+   look at the quality. The iPhone should also list the printer under
+   AirPrint.
+
+5. Test scan. Put a page on the glass, then:
+
+   ```
+   scanimage -L
+   ```
+
+   Copy the device name from the line that mentions `DCP-T220-cable` (it
+   starts with `airscan:`) into the next command. The scanner may be listed
+   twice, because `ipp-usb` also announces it by itself.
+
+   ```
+   scanimage -d "airscan:e0:Brother DCP-T220 (DCP-T220-cable)" --format=png --resolution 300 -o test-scan.png
+   ```
+
+6. Undo it all:
+
+   ```
+   sudo lpadmin -x DCP-T220-cable
+   sudo rm /etc/sane.d/airscan.conf.d/DCP-T220-cable.conf
+   sudo apt-get remove -y ipp-usb
+   ```
+
+   Then unplug the printer's USB cable and plug it in again, so your old
+   print queue gets the printer back.
+
+If the test print and the test scan both work, the Orange Pi half is proven,
+and the bridge only has to carry the same traffic over Wi-Fi. If one of them
+fails here, the bridge cannot fix it: note what happened and see the
+fallbacks in the design document.
+
+## Testing the script itself
+
+```
+host/test-setup-orangepi.sh
+```
+
+This runs every command against stand-ins that only record how they were
+called. It needs no root and changes nothing.
