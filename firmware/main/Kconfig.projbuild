@@ -1,0 +1,23 @@
+menu "Printer bridge"
+
+    config BRIDGE_WIFI_SSID
+        string "Wi-Fi name"
+        default ""
+        help
+            The 2.4 GHz Wi-Fi the bridge joins. Set it in
+            firmware/sdkconfig.defaults.local, which git ignores.
+
+    config BRIDGE_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Leave empty for an open network. Set it in
+            firmware/sdkconfig.defaults.local, which git ignores.
+
+    config BRIDGE_HOSTNAME
+        string "Name of the bridge on the network"
+        default "printer-bridge"
+        help
+            The bridge answers at <name>.local.
+
+endmenu

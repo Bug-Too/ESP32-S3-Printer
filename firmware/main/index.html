@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printer bridge</title>
+<link rel="icon" href="data:,">
+<style>
+/* Colours are the printer's own inks: cyan = linked, magenta = broken, yellow = waiting. */
+:root {
+  --paper: #f6f8f9; --ink: #14213a; --soft: #55627a; --rule: #d3dbe2;
+  --cyan: #0090c4; --magenta: #cf1f6b; --yellow: #e2b000;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0f1826; --ink: #e8eef3; --soft: #9aa8bb; --rule: #2a3647;
+    --cyan: #35b8e8; --magenta: #ff5c9e; --yellow: #f5cc33;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; padding: 1.5rem 1.25rem 3rem; max-width: 36rem;
+  background: var(--paper); color: var(--ink);
+  font: 1rem/1.5 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+}
+h1 { font-size: 1rem; font-weight: 600; margin: 0 0 1.75rem; }
+h2 { font-size: 1rem; font-weight: 600; margin: 2.25rem 0 .5rem; }
+code, .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+
+/* You --Wi-Fi-- Bridge --USB-- Printer */
+.chain { display: flex; align-items: flex-start; margin: 0; padding: 0; list-style: none; }
+.node { flex: none; width: 3.75rem; text-align: center; font-size: .875rem; }
+.node::before {
+  content: ""; display: block; width: 1.25rem; height: 1.25rem; margin: 0 auto .4rem;
+  border: 3px solid var(--ink); border-radius: 50%; background: var(--paper);
+}
+.link { flex: 1; text-align: center; font-size: .8125rem; color: var(--soft); white-space: nowrap;
+  border-top: 3px solid var(--rule); margin-top: .5rem; padding-top: .35rem; }
+.link.up { border-top-color: var(--cyan); }
+.link.down { border-top: 3px dashed var(--magenta); }
+.link.waiting { border-top: 3px dashed var(--yellow); }
+
+#verdict { font-size: 1.875rem; line-height: 1.2; font-weight: 600; margin: 2.25rem 0 .5rem;
+  letter-spacing: -.01em; }
+#meaning { margin: 0; max-width: 32rem; }
+#stale { margin: 1.75rem 0 0; padding: .6rem .8rem; border-left: 4px solid var(--magenta); }
+
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.25rem; margin: 0; }
+dt { color: var(--soft); }
+dd { margin: 0; overflow-wrap: anywhere; }
+
+table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+th, td { text-align: left; vertical-align: top; padding: .45rem .75rem .45rem 0;
+  border-bottom: 1px solid var(--rule); }
+th { font-weight: 400; color: var(--soft); }
+td:last-child, th:last-child { padding-right: 0; }
+
+footer { margin-top: 2.5rem; color: var(--soft); font-size: .9375rem; }
+footer ul { margin: 0 0 .75rem; padding: 0; list-style: none; }
+a { color: inherit; text-underline-offset: .2em; }
+a:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Printer bridge</h1>
+
+<ol class="chain" aria-label="Connection from you to the printer">
+  <li class="node">You</li>
+  <li class="link waiting" id="wifi-link">Wi-Fi</li>
+  <li class="node">Bridge</li>
+  <li class="link" id="usb-link">USB</li>
+  <li class="node">Printer</li>
+</ol>
+
+<p id="stale" role="status" hidden></p>
+<p id="verdict">Asking the bridge</p>
+<p id="meaning"></p>
+
+<section id="details" hidden>
+  <h2>Details</h2>
+  <dl>
+    <dt>Wi-Fi</dt><dd id="wifi"></dd>
+    <dt>Printer</dt><dd id="name"></dd>
+    <dt>USB ID</dt><dd id="usb-id" class="code"></dd>
+    <dt>Serial number</dt><dd id="serial" class="code"></dd>
+    <dt>USB speed</dt><dd id="speed"></dd>
+  </dl>
+</section>
+
+<section id="interfaces" hidden>
+  <h2>What the printer offers over USB</h2>
+  <table>
+    <thead><tr><th>No.</th><th>What it is</th><th>Class</th><th>Endpoints</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p id="cut" hidden>This list could not be read completely.</p>
+</section>
+
+<footer>
+  <ul>
+    <li><a href="/status.json">Raw status</a>, the same facts as JSON</li>
+    <li><a href="/log.txt">Recent log</a>, what the bridge has been doing</li>
+  </ul>
+  <span id="about"></span>
+</footer>
+
+<script>
+(function () {
+  var POLL_MS = 3000;
+  var lastAnswer = null;
+
+  function el(id) { return document.getElementById(id); }
+  function text(id, value) { el(id).textContent = value; }
+  function show(id, on) { el(id).hidden = !on; }
+  function link(id, state) { el(id).className = "link " + state; }
+
+  function signal(rssi) {
+    var word = rssi >= -60 ? "strong" : rssi >= -72 ? "fair" : "weak";
+    return rssi + " dBm, " + word;
+  }
+
+  function uptime(seconds) {
+    var m = Math.floor(seconds / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+    if (d) return d + " d " + (h % 24) + " h";
+    if (h) return h + " h " + (m % 60) + " min";
+    if (m) return m + " min";
+    return seconds + " s";
+  }
+
+  function kind(i) {
+    if (i.ipp_usb) return "Printer, IPP over USB";
+    if (i["class"] === 7) return i.protocol === 4 ? "Printer, IPP over USB without both data pipes" : "Printer, plain data";
+    if (i["class"] === 255) return "Maker's own, often the scanner";
+    if (i["class"] === 8) return "Storage";
+    if (i["class"] === 3) return "Keyboard or mouse";
+    if (i["class"] === 9) return "USB hub";
+    return "Something else";
+  }
+
+  function endpoints(list) {
+    if (!list.length) return "none";
+    return list.map(function (e) { return e.type + " " + e.direction + " " + e.max_packet; }).join(", ");
+  }
+
+  function cell(row, value, className) {
+    var td = row.insertCell();
+    td.textContent = value;
+    if (className) td.className = className;
+  }
+
+  function render(s) {
+    var p = s.printer;
+    link("wifi-link", "up");
+    link("usb-link", p.connected ? "up" : "waiting");
+
+    if (!p.connected) {
+      text("verdict", "No printer found");
+      text("meaning", "Switch the printer on and check that its USB cable is in the bridge's USB socket.");
+    } else if (p.ipp_usb) {
+      text("verdict", "IPP over USB: yes");
+      text("meaning", "The printer offers the connection the bridge needs for printing and scanning.");
+    } else {
+      text("verdict", "IPP over USB: no");
+      text("meaning", "This device does not offer the connection the bridge is built around. The table below shows what it does offer.");
+    }
+
+    text("wifi", s.wifi.connected ? "connected as " + s.wifi.ip + ", signal " + signal(s.wifi.rssi) : "not connected");
+    text("name", p.connected ? ((p.manufacturer + " " + p.product).trim() || "no name given") : "none");
+    text("usb-id", p.connected ? p.vid + ":" + p.pid : "");
+    text("serial", p.connected ? p.serial || "none given" : "");
+    text("speed", p.connected ? p.speed : "");
+    show("details", true);
+
+    var rows = el("rows");
+    rows.textContent = "";
+    (p.interfaces || []).forEach(function (i) {
+      var row = rows.insertRow();
+      cell(row, i.alt ? i.number + " (alt " + i.alt + ")" : String(i.number));
+      cell(row, kind(i));
+      cell(row, i["class"] + "/" + i.subclass + "/" + i.protocol, "code");
+      cell(row, endpoints(i.endpoints));
+    });
+    show("interfaces", !!p.connected);
+    show("cut", !!p.descriptor_truncated);
+
+    text("about", "Firmware " + s.firmware + ", running for " + uptime(s.uptime_s) + ".");
+  }
+
+  function poll() {
+    var stop = new AbortController();
+    var timer = setTimeout(function () { stop.abort(); }, POLL_MS - 500);
+    fetch("/status.json", { cache: "no-store", signal: stop.signal })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (s) {
+        render(s);
+        lastAnswer = new Date();
+        show("stale", false);
+      })
+      .catch(function () {
+        link("wifi-link", "down");
+        link("usb-link", "");
+        if (lastAnswer) {
+          text("stale", "The bridge is not answering. This is what it last reported at " + lastAnswer.toLocaleTimeString() + ".");
+        } else {
+          text("verdict", "The bridge is not answering");
+          text("meaning", "");
+          text("stale", "Check that the bridge has power and is on the same Wi-Fi as this device. This page keeps trying.");
+        }
+        show("stale", true);
+      })
+      .then(function () { clearTimeout(timer); });
+  }
+
+  poll();
+  setInterval(poll, POLL_MS);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Copy this file to sdkconfig.defaults.local and put in your own Wi-Fi.
+# Git ignores sdkconfig.defaults.local, so the password stays on your computer.
+#
+# The ESP32 only joins 2.4 GHz Wi-Fi.
+# After you change this file, delete firmware/sdkconfig and build again.
+CONFIG_BRIDGE_WIFI_SSID="your-wifi-name"
+CONFIG_BRIDGE_WIFI_PASSWORD="your-wifi-password"
