@@ -13,10 +13,10 @@ Run these from the top folder of this repository.
 
 | Command | What it does | Needs sudo |
 |---|---|---|
-| `host/setup-orangepi.sh packages` | Installs CUPS, Avahi, SANE, `sane-airscan` and `curl` with `apt-get`. | yes |
+| `host/setup-orangepi.sh packages` | Installs CUPS, Avahi, SANE, `sane-airscan` and `curl` with `apt-get`, without the extras those packages recommend. | yes |
 | `host/setup-orangepi.sh printer` | Turns on printer sharing in CUPS and adds a print queue that points at the bridge. | yes |
 | `host/setup-orangepi.sh scanner` | Tells the scanning software where the scanner is. | yes |
-| `host/setup-orangepi.sh check` | Shows what the bridge, the print queue and the scanner report. Changes nothing. | no |
+| `host/setup-orangepi.sh check` | Shows what the bridge, the print queue and the scanner report, and whether `ipp-usb` is installed. Changes nothing. | no |
 
 Settings are environment variables:
 
@@ -34,15 +34,27 @@ sudo QUEUE=Hallway-printer host/setup-orangepi.sh printer
 
 ## What it changes, and what it never does
 
-- `packages` installs software.
+- `packages` installs software, with `apt-get install --no-install-recommends`.
+  Three of the packages recommend `ipp-usb`, and a plain install would bring
+  it in. `ipp-usb` takes over the printer's USB port on this computer, which
+  can stop a print queue you already have, so the recommended extras are
+  left out.
 - `printer` runs `cupsctl --share-printers`, so printers you have marked as
   shared become visible on your home network. It then adds one new queue.
-  Undo sharing with `sudo cupsctl --no-share-printers`.
 - `scanner` writes one file: `/etc/sane.d/airscan.conf.d/<QUEUE>.conf`.
 
 It never changes or removes a print queue that already exists. If the name is
 taken by a queue that points somewhere else, it stops and changes nothing.
 It never installs `ipp-usb` and it never installs Brother software.
+
+If `ipp-usb` was on the computer already, the script leaves it alone.
+`packages` and `check` end with a line that says either "ipp-usb is
+installed" or "ipp-usb is not installed", so you know where you stand.
+
+To undo: remove the queue with `sudo lpadmin -x <QUEUE>` and delete the
+scanner file. Printer sharing stays on and the packages stay installed.
+`sudo cupsctl --no-share-printers` turns sharing off for every printer on
+this computer, so use it only if nothing was shared before.
 
 ## When each command is useful
 
@@ -134,7 +146,9 @@ driver prints well, and whether your Orange Pi's system has the packages.
    ```
 
    Then unplug the printer's USB cable and plug it in again, so your old
-   print queue gets the printer back.
+   print queue gets the printer back. Printer sharing stays on and the
+   packages from step 1 stay installed. `host/setup-orangepi.sh check`
+   should now end with "ipp-usb is not installed".
 
 If the test print and the test scan both work, the Orange Pi half is proven,
 and the bridge only has to carry the same traffic over Wi-Fi. If one of them

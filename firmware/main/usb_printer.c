@@ -123,6 +123,11 @@ static void open_and_describe(uint8_t address)
     if (err == ESP_OK) {
         s_found.vid = device_desc->idVendor;
         s_found.pid = device_desc->idProduct;
+        s_found.num_configurations = device_desc->bNumConfigurations;
+        _Static_assert(sizeof(*device_desc) == BRIDGE_STATUS_RAW_DEVICE_MAX,
+                       "the status record keeps the whole device descriptor");
+        memcpy(s_found.raw_device, (const uint8_t *)device_desc, BRIDGE_STATUS_RAW_DEVICE_MAX);
+        s_found.raw_device_len = BRIDGE_STATUS_RAW_DEVICE_MAX;
     } else {
         ESP_LOGW(TAG, "Could not read the device's USB ID: %s", esp_err_to_name(err));
     }
@@ -159,6 +164,11 @@ static void open_and_describe(uint8_t address)
              ipp_usb_count > 0 ? "yes" : "no");
     if (s_found.config.truncated) {
         ESP_LOGW(TAG, "The device's interface list could not be read completely.");
+    }
+    if (s_found.num_configurations > 1) {
+        ESP_LOGW(TAG, "The device has %u configurations and only the active one was read. "
+                      "The others may offer different interfaces.",
+                 (unsigned)s_found.num_configurations);
     }
 }
 

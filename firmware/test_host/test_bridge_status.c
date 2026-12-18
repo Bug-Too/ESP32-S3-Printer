@@ -56,6 +56,10 @@ static void fill_connected(bridge_status_t *st)
     static const uint8_t raw[] = {0x09, 0x02, 0xAB, 0x0F};
     memcpy(st->raw_config, raw, sizeof(raw));
     st->raw_config_len = sizeof(raw);
+    st->num_configurations = 1;
+    static const uint8_t raw_device[] = {0x12, 0x01, 0x00, 0x02};
+    memcpy(st->raw_device, raw_device, sizeof(raw_device));
+    st->raw_device_len = sizeof(raw_device);
 }
 
 static void nothing_connected(void)
@@ -96,7 +100,9 @@ static void printer_and_wifi_connected(void)
         "\"wifi\":{\"connected\":true,\"ip\":\"192.168.1.50\",\"rssi\":-58},"
         "\"printer\":{\"connected\":true,\"vid\":\"04f9\",\"pid\":\"0474\",\"speed\":\"full\","
         "\"manufacturer\":\"Brother\",\"product\":\"DCP-T220\",\"serial\":\"E1234\","
+        "\"configurations\":1,"
         "\"ipp_usb\":true,\"ipp_usb_interfaces\":1,\"descriptor_truncated\":false,"
+        "\"device_descriptor_hex\":\"12010002\","
         "\"descriptor_hex\":\"0902ab0f\","
         "\"interfaces\":["
         "{\"number\":0,\"alt\":0,\"class\":7,\"subclass\":1,\"protocol\":2,\"ipp_usb\":false,"
@@ -221,9 +227,8 @@ static void unterminated_fields_are_safe(void)
     free(st);
 }
 
-static size_t hex_field_length(const char *json)
+static size_t hex_field_length(const char *json, const char *key)
 {
-    const char *key = "\"descriptor_hex\":\"";
     const char *start = strstr(json, key);
     if (start == NULL) {
         return (size_t)-1;
@@ -240,12 +245,49 @@ static void descriptor_hex_is_bounded(void)
     memset(st->raw_config, 0xAB, sizeof(st->raw_config));
     st->raw_config_len = 600; /* larger than the array */
     char *json = render(st);
-    CHECK(hex_field_length(json) == 2 * BRIDGE_STATUS_RAW_CONFIG_MAX);
+    CHECK(hex_field_length(json, "\"descriptor_hex\":\"") == 2 * BRIDGE_STATUS_RAW_CONFIG_MAX);
     free(json);
 
     st->raw_config_len = 3;
     json = render(st);
     CHECK(strstr(json, "\"descriptor_hex\":\"ababab\"") != NULL);
+    free(json);
+    free(st);
+}
+
+static void reports_how_many_configurations_the_device_has(void)
+{
+    /*
+     * The bridge reads only the active configuration. A device with more than
+     * one may offer IPP over USB in another, so the count must be visible.
+     */
+    bridge_status_t *st = new_status();
+    st->printer_connected = true;
+    st->num_configurations = 2;
+    char *json = render(st);
+    CHECK(strstr(json, "\"configurations\":2,") != NULL);
+    free(json);
+    free(st);
+}
+
+static void device_descriptor_hex_is_bounded(void)
+{
+    bridge_status_t *st = new_status();
+    st->printer_connected = true;
+    memset(st->raw_device, 0xCD, sizeof(st->raw_device));
+    st->raw_device_len = 200; /* larger than the array */
+    char *json = render(st);
+    CHECK(hex_field_length(json, "\"device_descriptor_hex\":\"") == 2 * BRIDGE_STATUS_RAW_DEVICE_MAX);
+    free(json);
+
+    st->raw_device_len = 2;
+    json = render(st);
+    CHECK(strstr(json, "\"device_descriptor_hex\":\"cdcd\",") != NULL);
+    free(json);
+
+    st->raw_device_len = 0;
+    json = render(st);
+    CHECK(strstr(json, "\"device_descriptor_hex\":\"\",") != NULL);
     free(json);
     free(st);
 }
@@ -285,6 +327,8 @@ int main(void)
     reports_needed_length();
     unterminated_fields_are_safe();
     descriptor_hex_is_bounded();
+    reports_how_many_configurations_the_device_has();
+    device_descriptor_hex_is_bounded();
     interface_counts_are_bounded();
     CHECK_DONE();
 }

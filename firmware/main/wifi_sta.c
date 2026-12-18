@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "mdns.h"
 #include "sdkconfig.h"
+#include "wifi_hint.h"
 
 #define RETRY_FIRST_MS 1000
 #define RETRY_MAX_MS 30000
@@ -67,23 +68,18 @@ static void on_retry_timer(void *arg)
     try_connect();
 }
 
+/* wifi_hint.c carries its own copy of these numbers so it can be tested on a PC. */
+_Static_assert(WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT == 15 && WIFI_REASON_BEACON_TIMEOUT == 200 &&
+                   WIFI_REASON_NO_AP_FOUND == 201 && WIFI_REASON_AUTH_FAIL == 202 &&
+                   WIFI_REASON_HANDSHAKE_TIMEOUT == 204 &&
+                   WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY == 210 &&
+                   WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD == 211 &&
+                   WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD == 212,
+               "wifi_hint.c must use the same reason numbers as ESP-IDF");
+
 static const char *reason_hint(uint8_t reason)
 {
-    switch (reason) {
-    case WIFI_REASON_NO_AP_FOUND:
-    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
-    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
-    case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD:
-        return "no Wi-Fi with that name in range. Check the name; only 2.4 GHz works";
-    case WIFI_REASON_AUTH_FAIL:
-    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
-    case WIFI_REASON_HANDSHAKE_TIMEOUT:
-        return "the Wi-Fi refused the bridge. Check the password";
-    case WIFI_REASON_BEACON_TIMEOUT:
-        return "the Wi-Fi signal was lost";
-    default:
-        return "see the reason number";
-    }
+    return wifi_problem_text(wifi_problem_from_reason(reason));
 }
 
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)

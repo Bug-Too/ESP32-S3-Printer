@@ -42,6 +42,8 @@ install_fakes() {
     # Answers like the real lpstat: "device for NAME: URI", or an error when there is no such queue.
     fake lpstat 'if [ -n "${FAKE_QUEUE_URI:-}" ]; then for a in "$@"; do name="$a"; done; echo "device for $name: $FAKE_QUEUE_URI"; else echo "lpstat: Invalid destination name in list" >&2; exit 1; fi'
     fake curl 'if [ -n "${FAKE_STATUS:-}" ]; then echo "$FAKE_STATUS"; else exit 7; fi'
+    # Answers like dpkg-query -W -f='${db:Status-Status}' ipp-usb.
+    fake dpkg-query 'if [ -n "${FAKE_IPP_USB:-}" ]; then printf installed; else echo "dpkg-query: no packages found matching ipp-usb" >&2; exit 1; fi'
     fake scanimage "echo \"device \\\`airscan:e0:Brother DCP-T220' is a eSCL Brother DCP-T220 ip=192.168.1.57\""
 }
 
@@ -97,9 +99,17 @@ check "packages without root: installs nothing" not_called "apt-get"
 
 run packages
 check "packages: succeeds" exit_is 0
-check "packages: installs exactly the planned list" called "apt-get install -y cups cups-filters avahi-daemon libnss-mdns sane-utils sane-airscan curl"
-not_called_ipp_usb() { ! grep -q "ipp-usb" "$CALLS"; }
-check "packages: never installs ipp-usb" not_called_ipp_usb
+check "packages: installs exactly the planned list, and nothing the packages merely recommend" \
+    called "apt-get install -y --no-install-recommends cups cups-filters avahi-daemon libnss-mdns sane-utils sane-airscan curl"
+check "packages: says ipp-usb is not on this computer" says "ipp-usb is not installed"
+
+SET=(FAKE_IPP_USB=1); run packages
+check "packages, ipp-usb was already there: still succeeds" exit_is 0
+check "packages, ipp-usb was already there: warns that it takes over the printer's USB" says "ipp-usb is installed"
+check "packages, ipp-usb was already there: does not remove it" not_called "apt-get remove"
+# Asking whether ipp-usb is installed (dpkg-query) is fine. Handing it to apt-get is not.
+apt_never_given_ipp_usb() { ! grep -q "^apt-get .*ipp-usb" "$CALLS"; }
+check "packages: never hands ipp-usb to apt-get" apt_never_given_ipp_usb
 
 # --- printer ---------------------------------------------------------------
 
@@ -197,8 +207,14 @@ SET=(BRIDGE_HOST=localhost BRIDGE_PORT=60000 QUEUE=DCP-T220-cable); run check
 check "check, cable-check settings: does not look for a bridge" not_called "curl"
 check "check, cable-check settings: explains why" says "cable"
 
-rm -f "$FAKE/curl" "$FAKE/lpstat" "$FAKE/scanimage"
+SET=(FAKE_IPP_USB=1); run check
+check "check: reports that ipp-usb is installed" says "ipp-usb is installed"
 run check
+check "check: reports that ipp-usb is not installed" says "ipp-usb is not installed"
+
+rm -f "$FAKE/curl" "$FAKE/lpstat" "$FAKE/scanimage" "$FAKE/dpkg-query"
+run check
+check "check, tools missing: says it cannot tell about ipp-usb" says "cannot tell whether ipp-usb is installed"
 check "check, tools missing: still succeeds" exit_is 0
 check "check, tools missing: says curl is missing" says "curl is not installed"
 check "check, tools missing: says lpstat is missing" says "lpstat is not installed"

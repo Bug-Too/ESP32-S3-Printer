@@ -6,7 +6,7 @@
 # FIRST DRAFT. Not yet run on a real Orange Pi. Read host/README.md first.
 #
 # It never changes or removes a print queue that already exists, and it never
-# installs ipp-usb.
+# installs ipp-usb: only the packages listed below, not the extras they recommend.
 
 set -euo pipefail
 
@@ -77,8 +77,11 @@ cmd_packages() {
     have apt-get || die 1 "apt-get was not found. This script is for Debian and Ubuntu family systems."
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
-    apt-get install -y "${PACKAGES[@]}"
+    # Three of these packages recommend ipp-usb, which would take over the
+    # printer's USB port on this computer. Recommended extras are left out.
+    apt-get install -y --no-install-recommends "${PACKAGES[@]}"
     echo "Installed: ${PACKAGES[*]}"
+    report_ipp_usb
 }
 
 cmd_printer() {
@@ -165,6 +168,23 @@ report_bridge() {
     esac
 }
 
+# ipp-usb is only wanted for the cable check in host/README.md. This script never installs or removes it.
+report_ipp_usb() {
+    echo "ipp-usb"
+    if ! have dpkg-query; then
+        echo "  Skipped: cannot tell whether ipp-usb is installed (dpkg-query was not found)."
+        return
+    fi
+    local state
+    state="$(dpkg-query -W -f='${db:Status-Status}' ipp-usb 2>/dev/null)" || true
+    if [ "$state" = "installed" ]; then
+        echo "  ipp-usb is installed. While it runs, it takes over the printer's USB port
+  when the printer is plugged into this computer. See host/README.md."
+    else
+        echo "  ipp-usb is not installed."
+    fi
+}
+
 report_queue() {
     echo "Print queue"
     if ! have lpstat; then
@@ -195,6 +215,7 @@ cmd_check() {
     report_bridge
     report_queue
     report_scanners
+    report_ipp_usb
 }
 
 if [ $# -ne 1 ]; then

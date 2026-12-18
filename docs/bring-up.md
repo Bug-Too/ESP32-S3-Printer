@@ -10,7 +10,22 @@ shows what the printer offers on a status page. It does not print or scan.
 ## 1. Install ESP-IDF v5.5.7
 
 ESP-IDF is Espressif's toolkit for building ESP32 firmware. Use exactly
-version v5.5.7. On Linux or macOS:
+version v5.5.7.
+
+It needs a few programs first. On Ubuntu or Debian:
+
+```
+sudo apt-get install git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0
+```
+
+On macOS, with Homebrew (if macOS offers to install the "command line
+developer tools", accept):
+
+```
+brew install cmake ninja dfu-util
+```
+
+Then, on Linux or macOS:
 
 ```
 mkdir -p ~/esp
@@ -40,6 +55,12 @@ cp firmware/sdkconfig.defaults.local.example firmware/sdkconfig.defaults.local
 
 Open `firmware/sdkconfig.defaults.local` and type your Wi-Fi name and
 password between the quotes. The ESP32 only joins 2.4 GHz Wi-Fi.
+
+Two characters need care. If the name or password contains a double quote,
+type it as `\"`. If it contains a backslash, type it as `\\`. Without that,
+the build does not complain: it quietly shortens or empties the value, and
+the bridge then fails to join. Everything else, including spaces, `$`, `#`
+and non-English letters, is typed as it is.
 
 Git ignores this file, so the password stays on your computer. It is built
 into the firmware.
@@ -87,6 +108,10 @@ usb: USB device found: 04f9:0474 "Brother" "DCP-T220", full speed, 3 interface(s
 The number of interfaces may differ. The last line appears once the printer
 is switched on and plugged in.
 
+Real lines start with a letter and a time, for example
+`I (1234) wifi: Joining Wi-Fi "..."`, and ESP-IDF's own lines appear in
+between. Lines that start with `E` are errors and `W` are warnings.
+
 Then open <http://printer-bridge.local/> on a phone or computer on the same
 Wi-Fi. If the name does not work, use the IP address from the log. The page
 should show the chain "You, Wi-Fi, Bridge, USB, Printer" with both links
@@ -112,10 +137,12 @@ Please try each one and note what happened.
       itself within about half a minute.
 - [ ] **Wrong password** (optional, needs a rebuild). The log should say
       `the Wi-Fi refused the bridge. Check the password` and keep trying.
-- [ ] **Wi-Fi name never set** (optional, needs a rebuild without the
-      settings file). The log should say `The Wi-Fi name is not set`, the
-      bridge should not restart, and the printer should still be reported
-      in the serial log.
+      Some routers make it say `no Wi-Fi with that name was found` on some
+      attempts instead.
+- [ ] **Wi-Fi name never set** (optional, needs a rebuild: delete both
+      `firmware/sdkconfig.defaults.local` and `firmware/sdkconfig` first).
+      The log should say `The Wi-Fi name is not set`, the bridge should not
+      restart, and the printer should still be reported in the serial log.
 - [ ] **Something else plugged in.** Plug a USB stick in place of the
       printer. The page should show it, with "IPP over USB: no".
 
@@ -137,8 +164,14 @@ instead, and the name of your board.
 | What you see | Likely cause |
 |---|---|
 | `The Wi-Fi name is not set` in the log | No `sdkconfig.defaults.local`, or it was changed after the first build. Delete `firmware/sdkconfig`, then build and flash again. |
-| `no Wi-Fi with that name in range` | Misspelt name, or the Wi-Fi is 5 GHz only. |
-| `the Wi-Fi refused the bridge` | Wrong password. |
-| Wi-Fi fine, but the page says "No printer found" | The printer is off, or it gets no 5 V on its USB cable. See the 5 V rule in [hardware.md](hardware.md). |
+| `no Wi-Fi with that name was found` | Misspelt name, the Wi-Fi is 5 GHz only, or the bridge is too far away. A wrong or missing password can also show up like this. |
+| `the Wi-Fi was found, but its security type does not fit` | The name is right. Check the password. Leave it empty only for a Wi-Fi that has none. |
+| `the Wi-Fi was found, but its signal is too weak` | Move the bridge closer to the router. |
+| `the Wi-Fi refused the bridge` | Wrong password. A `"` or `\` in it must be typed as `\"` or `\\` (section 2). |
+| `the Wi-Fi signal was lost` | It was connected and the signal went away. It keeps trying by itself. |
+| Wi-Fi fine, but the page says "No printer found", and `/log.txt` has no `usb:` line after `Waiting for a USB device` | The bridge sees nothing on USB. The printer is off, or it gets no 5 V on its USB cable. See the 5 V rule in [hardware.md](hardware.md). |
+| "No printer found", and `/log.txt` has lines starting with `E` that mention `ENUM` or `HUB` | The bridge noticed the printer but could not talk to it. Most often the two data wires (D+ and D-) are swapped, or a wire is loose. Fix the wiring, then unplug the printer's USB cable and plug it in again: the bridge does not retry by itself. |
+| "No printer found" after the printer was switched off and on | Unplug the printer's USB cable from the bridge and plug it in again. If that is needed every time, tell me. |
 | "IPP over USB: no" with the printer plugged in | The printer does not offer what the bridge needs. Send me `/status.json`; the design has a fallback. |
+| "IPP over USB: not in the part that was read" | The printer has more than one USB configuration and the bridge read only the one in use. Not a final no. Send me `/status.json`. |
 | `printer-bridge.local` does not open | Use the IP address from the log. Some networks block `.local` names. |

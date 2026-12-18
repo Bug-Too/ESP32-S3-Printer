@@ -181,12 +181,24 @@ static void w_printer(writer_t *w, const bridge_status_t *st)
     W_FIELD(w, st->product);
     w_raw(w, ",\"serial\":");
     W_FIELD(w, st->serial);
+    w_raw(w, ",\"configurations\":");
+    w_uint(w, st->num_configurations);
     w_raw(w, ",\"ipp_usb\":");
     w_bool(w, ipp_count > 0);
     w_raw(w, ",\"ipp_usb_interfaces\":");
     w_int(w, ipp_count);
     w_raw(w, ",\"descriptor_truncated\":");
     w_bool(w, st->config.truncated);
+
+    w_raw(w, ",\"device_descriptor_hex\":\"");
+    size_t device_len = st->raw_device_len;
+    if (device_len > BRIDGE_STATUS_RAW_DEVICE_MAX) {
+        device_len = BRIDGE_STATUS_RAW_DEVICE_MAX;
+    }
+    for (size_t i = 0; i < device_len; i++) {
+        w_hex(w, st->raw_device[i], 2);
+    }
+    w_char(w, '"');
 
     w_raw(w, ",\"descriptor_hex\":\"");
     size_t raw_len = st->raw_config_len;

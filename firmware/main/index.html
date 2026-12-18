@@ -160,6 +160,9 @@ a:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
     } else if (p.ipp_usb) {
       text("verdict", "IPP over USB: yes");
       text("meaning", "The printer offers the connection the bridge needs for printing and scanning.");
+    } else if (p.configurations > 1) {
+      text("verdict", "IPP over USB: not in the part that was read");
+      text("meaning", "This device has " + p.configurations + " configurations and the bridge read only the one in use. Another one may still offer the connection the bridge needs, so this is not a final no.");
     } else {
       text("verdict", "IPP over USB: no");
       text("meaning", "This device does not offer the connection the bridge is built around. The table below shows what it does offer.");
