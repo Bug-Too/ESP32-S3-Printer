@@ -1,0 +1,51 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    name: Logic tests on a PC
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and run the tests
+        run: |
+          cmake -S firmware/test_host -B build/test_host
+          cmake --build build/test_host
+          ctest --test-dir build/test_host --output-on-failure
+
+  firmware:
+    name: Firmware for ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32s3, esp32s2]
+    steps:
+      - uses: actions/checkout@v5
+      # With no Wi-Fi name the compiler drops all the Wi-Fi code, so the build
+      # would not check it. The example file holds placeholders, not secrets.
+      - name: Use the example Wi-Fi settings
+        run: cp firmware/sdkconfig.defaults.local.example firmware/sdkconfig.defaults.local
+      - name: Build
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.7
+          target: ${{ matrix.target }}
+          path: firmware
+
+  shellcheck:
+    name: Orange Pi script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Lint
+        run: shellcheck host/*.sh
+      - name: Test against stand-ins
+        run: host/test-setup-orangepi.sh

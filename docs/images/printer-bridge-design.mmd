@@ -1,0 +1,12 @@
+flowchart TD
+    A["iPhone"] <-->|"AirPrint to print<br/>web page or app to scan"| C
+    B["PC / Laptop"] <-->|"IPP to print<br/>built-in scanning or web page"| C
+    subgraph C["Orange Pi 5 (stays in your room)"]
+        direction LR
+        C1["CUPS<br/>print queue, converts jobs"]
+        C2["Scanner sharing<br/>scan web page + AirSane"]
+    end
+    C <-->|"Wi-Fi, plain HTTP<br/>IPP print + eSCL scan"| E["ESP32-S3 bridge<br/>(next to the printer)"]
+    E <-->|"short USB cable<br/>IPP over USB"| F["Brother DCP-T220<br/>(outside your room)"]
+    classDef new fill:#fde8c8,stroke:#c77700,stroke-width:2px,color:#1a1a1a;
+    class E new;

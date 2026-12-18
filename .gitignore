@@ -1,0 +1,12 @@
+# Build output
+build/
+firmware/build/
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Generated ESP-IDF configuration. It contains the Wi-Fi password after a build.
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# Local settings: Wi-Fi name and password. Never commit.
+firmware/sdkconfig.defaults.local

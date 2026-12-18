@@ -1,0 +1,22 @@
+# Settings shared by every build. Kept in git: no secrets in this file.
+
+# Default chip. For an ESP32-S2 see docs/bring-up.md.
+CONFIG_IDF_TARGET="esp32s3"
+
+# 4 MB of flash, with two firmware slots (partitions.csv).
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# The serial log uses the UART pins only. The chip's USB pins belong to the printer.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Plain text in the log, so /log.txt reads cleanly in a browser.
+CONFIG_LOG_COLORS=n
+
+# Room for a multi-function printer's full USB description (the default is 256 bytes).
+CONFIG_USB_HOST_CONTROL_TRANSFER_MAX_SIZE=1024
+
+# Phone browsers send long request headers.
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
