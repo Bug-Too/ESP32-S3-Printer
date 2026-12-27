@@ -56,6 +56,14 @@ bool usb_desc_is_ipp_usb(const usb_desc_interface_t *intf);
 int usb_desc_count_ipp_usb(const usb_desc_config_t *cfg);
 
 /*
+ * The separate channels a printer offers for IPP over USB: for each interface
+ * number, its first alternate setting that is IPP over USB. An interface can
+ * use only one setting at a time, so two settings are still one channel.
+ * Writes at most `max` indexes into cfg->interfaces and returns how many.
+ */
+int usb_desc_find_channels(const usb_desc_config_t *cfg, uint8_t *indexes, int max);
+
+/*
  * Converts a USB string descriptor (bLength, type 3, UTF-16LE text) to UTF-8.
  *
  * Always NUL-terminates when out_size > 0. Never splits a UTF-8 character.

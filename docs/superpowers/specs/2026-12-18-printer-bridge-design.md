@@ -243,18 +243,66 @@ afterwards and can be changed:
 - Whether the Orange Pi script builds scan tools from source or uses packages,
   depending on the OS release found.
 
+## Decided in step 2 (25 December 2026)
+
+- **One channel per request, not per connection.** A connection claims a USB
+  channel only while a request is under way, so idle connections do not block
+  others. Four connections are served at once; more wait.
+- **Every message's end is tracked** (`http_framer`), so a reply never reaches
+  the wrong request.
+- **The printer never gets half a request.** Tried on the owner's DCP-T220 from
+  a Mac: a request cut off inside its settings (the IPP attributes) left the
+  channel silent, and later the other channel too. Selecting the interface
+  setting again, clearing the endpoints, waiting 75 seconds and sending filler
+  did not reliably free it; the USB printer reset request is refused. A request
+  cut off later, in the document, worked again at once when filled up to its
+  stated end (8 of 8, on questions with extra bytes, not on a print job). So:
+  - nothing is sent until the whole body, or its first 4096 bytes, has arrived;
+  - a job cut off after that is filled up with `0xff` (white in PWG raster) and
+    the printer's reply is thrown away. Part of a page may still come out.
+- **The sender of a cut-off job is never told it went well.** It gets an error
+  or a closed connection.
+- **A job cancelled while the printer is out of paper** keeps its channel until
+  the printer takes data again or is unplugged.
+- **Out of paper has no time limit.** The bridge waits as long as the sender does.
+- **`Expect`, `Connection` and similar headers stop at the bridge.** `Host` is
+  passed on unchanged.
+- The bridge does not announce itself as a printer, so phones do not print to
+  it directly.
+
 ## Not yet proven
 
-Everything about the printer comes from other people's reports. Nothing has
-been tested on the owner's printer or boards yet.
+Checked on the owner's printer (USB ID `04f9:0474`):
 
-- **IPP over USB on this printer:** three independent reports, USB ID
-  `04f9:0474`. Step 1 confirms it.
-- **Scanning through IPP over USB:** one project reports it working on an
-  ARM64 board at 100 to 600 DPI. Step 3 confirms it.
-- **The printer works at 12 Mbit/s with the ESP32-S3's USB host.** Not
-  reported anywhere. Step 1 confirms it. If it fails, approach 4 is the
-  fallback.
+- **Over a Mac's USB port, 25 December 2026:** IPP over USB is there
+  (interfaces 0 and 1, setting 1) and answers IPP and eSCL questions.
+- **Through the ESP32-S3 at 12 Mbit/s, 27 December 2026:** the printer is
+  found. Status, Validate-Job and scanner questions get correct answers, also
+  six at once. After 12 cut-off requests and 3 broken ones, the next requests
+  were answered at once every time. These were questions with extra bytes, not
+  print jobs.
+- **One A4 colour page, 300 dpi PWG raster, same day:** 512 KB passed in 1.3
+  seconds and printed completely.
+- **Scanning that page, same day:** A4 colour at 300 dpi arrived complete
+  (308 KB JPEG, about 12 seconds).
+
+**The printer ignores scan settings sent as `text/xml`.** With that
+`Content-Type` it always returned 200 dpi, 1680 x 2195 pixels (the bottom of an
+A4 page is missing), whatever was asked, even for a body that is not XML. With
+`application/xml` it followed the resolution and size (100 and 300 dpi tried).
+`sane-airscan` sends `text/xml`, so step 3 needs the bridge to change this
+header on `POST /eSCL/ScanJobs`. That is not written yet.
+
+One of ten scan requests was refused with a 500 on `POST /eSCL/ScanJobs`, right
+after another scan; the next ones worked. The cause is not known.
+
+Still open: cancelling a real print job or scan, 600 dpi, long jobs, and what
+happens if the bridge loses power during a job (nothing can fill up the request
+then).
+
+The rest comes from other people's reports and is not yet tested on the owner's
+printer:
+
 - **Print quality with the generic driver.** Two reports use it. One project
   switched to Brother's driver without saying why. Step 0 lets the owner
   compare it with what they have today.
@@ -263,8 +311,6 @@ been tested on the owner's printer or boards yet.
   runs. If today's prints come from Brother's driver, the generic driver may
   look different.
 - **Who flashes and tests.** Assumed to be the owner, on their own computer.
-- **Which ESP32-S3 board the owner has.** The wiring notes cover the common
-  cases.
 - **Which OS the Orange Pi runs.**
 
 ## References

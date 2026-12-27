@@ -1,8 +1,7 @@
 # Parts and wiring
 
-**None of this has been tried on real hardware yet.** It follows the chips'
-documentation. Please read the last section and tell me which board you have
-before you solder anything.
+**Section (c), the owner's board, works with the printer.** The wiring in (a)
+and (b) follows the chips' documentation and has not been tried.
 
 ## Parts
 
@@ -57,20 +56,37 @@ On some of these boards the 5 V is switched on by a GPIO pin (Espressif's
 ESP32-S3-USB-OTG board is one). The firmware does not drive such a pin yet.
 If you have one of these, tell me the board and I will add it.
 
+### (c) The owner's board: ESP32-S3-N16R8, two USB-C sockets, no pins fitted
+
+Marked "USB" and "COM" on the back. 16 MB flash, 8 MB PSRAM. The printer goes
+into "USB" through a USB-C to USB-A adapter, and power into "COM".
+
+As sold, the two `USB-OTG` solder pads on the back are open, and the bridge saw
+nothing on USB. The seller's diagram says the "USB" socket works for OTG
+(devices plugged into the board) once those pads are joined. After the owner
+soldered them, the bridge found the printer. Two ways to do it:
+
+- **No soldering (not tried):** a USB-C OTG adapter with a charging port (one
+  USB-A socket, not a hub), powered from a plain 5 V charger. Leave "COM"
+  empty.
+- **Soldering (works):** join the two `USB-OTG` pads with a blob of solder or a
+  0 ohm resistor (a phone repair shop can do it), power the board through
+  "COM", and measure the "USB" socket: it should give about 4.5 to 5 V. After that,
+  never connect "USB" to a computer or charger while "COM" is powered.
+
+The `IN-OUT` pads on the front are a different thing: joined, they make the
+`5Vin` pin give out 5 V. The "USB" socket does not need them. The wiring in
+section (a) does on this board, because it takes its 5 V from that pin.
+
 ## Which socket to flash from
 
 Flash and read the serial log through the socket marked "UART" or "COM". The
 log runs at 115200 baud. The firmware keeps the chip's own USB pins for the
 printer, so nothing is logged there.
 
-## Please confirm your board
+## Another board
 
-The wiring above covers the common cases, but boards differ, and your first
-message mentioned an ESP32-S2 while the diagram says ESP32-S3. Before wiring,
-please tell me:
-
-- the exact name printed on the board, or a link to where you bought it;
-- how many USB sockets it has, and what is printed next to each.
-
+Boards differ. Before wiring a different one, check the name printed on it,
+how many USB sockets it has, and whether the socket for the printer gives 5 V.
 Boards with a single USB socket (many "mini" and "zero" boards) can work, but
-they need different steps for flashing and for reading the log, so ask first.
+they need different steps for flashing and for reading the log.

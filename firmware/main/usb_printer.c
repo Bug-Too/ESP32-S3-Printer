@@ -8,11 +8,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "usb/usb_host.h"
+#include "usb_channel.h"
 #include "usb_desc.h"
 
 #define HOST_LIB_TASK_PRIORITY 2
 #define CLIENT_TASK_PRIORITY 3
 #define TASK_STACK_BYTES 4096
+#define CLOSING_POLL_MS 100
 
 static const char *TAG = "usb";
 
@@ -92,7 +94,6 @@ static void close_device(void)
         }
         s_device = NULL;
     }
-    bridge_state_clear_printer();
 }
 
 static void open_and_describe(uint8_t address)
@@ -162,6 +163,9 @@ static void open_and_describe(uint8_t address)
              s_found.vid, s_found.pid, s_found.manufacturer, s_found.product,
              speed_text(s_found.usb_speed), s_found.config.num_interfaces,
              ipp_usb_count > 0 ? "yes" : "no");
+    if (usb_channels_attach(s_client, s_device, &s_found.config) > 0) {
+        ESP_LOGI(TAG, "Ready to print");
+    }
     if (s_found.config.truncated) {
         ESP_LOGW(TAG, "The device's interface list could not be read completely.");
     }
@@ -191,15 +195,23 @@ static void client_task(void *arg)
     }
     ESP_LOGI(TAG, "Waiting for a USB device");
 
+    bool closing = false; /* unplugged, waiting for the print server to let go */
     for (;;) {
-        usb_host_client_handle_events(s_client, portMAX_DELAY);
+        usb_host_client_handle_events(s_client,
+                                      closing ? pdMS_TO_TICKS(CLOSING_POLL_MS) : portMAX_DELAY);
 
-        if (s_device_gone) {
-            s_device_gone = false;
-            close_device();
+        if (s_device_gone && !closing) {
+            closing = true;
+            usb_channels_detach();
+            bridge_state_clear_printer();
             ESP_LOGW(TAG, "USB device removed");
         }
-        if (s_new_address != 0) {
+        if (closing && usb_channels_detached()) {
+            close_device();
+            closing = false;
+            s_device_gone = false;
+        }
+        if (s_new_address != 0 && s_device == NULL) {
             uint8_t address = s_new_address;
             s_new_address = 0;
             open_and_describe(address);
@@ -229,6 +241,7 @@ void usb_printer_start(void)
         return;
     }
 
+    usb_channels_init();
     if (xTaskCreate(host_lib_task, "usb_host", TASK_STACK_BYTES, NULL, HOST_LIB_TASK_PRIORITY,
                     NULL) != pdPASS ||
         xTaskCreate(client_task, "usb_client", TASK_STACK_BYTES, NULL, CLIENT_TASK_PRIORITY,

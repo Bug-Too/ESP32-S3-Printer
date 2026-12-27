@@ -1,7 +1,6 @@
 /*
- * Printer bridge, step 1 ("Detect"): join Wi-Fi, notice the printer on USB,
- * and show what it supports on a status page. Nothing is printed or scanned
- * yet. See docs/superpowers/specs/2026-12-18-printer-bridge-design.md.
+ * Printer bridge, step 2 ("Print"): join Wi-Fi, notice the printer on USB, show
+ * what it supports on a status page, and pass print jobs on to it. See docs/superpowers/specs/2026-12-18-printer-bridge-design.md.
  */
 #include "bridge_state.h"
 #include "esp_app_desc.h"
@@ -10,6 +9,7 @@
 #include "esp_netif.h"
 #include "log_capture.h"
 #include "nvs_flash.h"
+#include "print_server.h"
 #include "status_server.h"
 #include "usb_printer.h"
 #include "wifi_sta.h"
@@ -45,4 +45,5 @@ void app_main(void)
     usb_printer_start();
     wifi_sta_start();
     status_server_start();
+    print_server_start();
 }

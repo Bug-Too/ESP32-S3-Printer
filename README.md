@@ -13,20 +13,23 @@ Wi-Fi and the printer's USB port.
 
 ## Where things stand
 
-**Step 1 of 4. The firmware compiles. Nothing in this repository has been run
-on real hardware yet.**
+**Step 2 of 4. The bridge talks to the real printer (27 December 2026): it
+finds the DCP-T220 on USB, and one A4 colour page was printed and scanned
+through it over Wi-Fi, from a Mac. The Orange Pi has not been tried yet.**
+
+The board first needed its `USB-OTG` pads joined, so that its USB socket gives
+the printer 5 V (see [docs/hardware.md](docs/hardware.md)).
 
 | Step | What it adds | State |
 |---|---|---|
 | 0. Cable check (optional) | Proves the Orange Pi half with the printer still on its cable | Instructions written, in [host/README.md](host/README.md) |
-| 1. Detect | The bridge joins Wi-Fi, notices the printer, and shows what it supports on a status page | Written, compiles for ESP32-S3 and ESP32-S2, **not yet tried on a board** |
-| 2. Print | Print through the bridge from the PC and the iPhone | Not started |
-| 3. Scan | Scan through the bridge | Not started |
+| 1. Detect | The bridge joins Wi-Fi, notices the printer, and shows what it supports on a status page | Works on an ESP32-S3 with the owner's printer |
+| 2. Print | Print through the bridge from the PC and the iPhone | One A4 colour page printed correctly from a Mac. **Not yet tried from the Orange Pi, the PC or the iPhone** |
+| 3. Scan | Scan through the bridge | An A4 colour scan at 300 dpi works with a test script. **The Orange Pi's scan program would get 200 dpi with the bottom cut off**; the fix is not written yet (see the [design](docs/superpowers/specs/2026-12-18-printer-bridge-design.md)) |
 | 4. Harden | Firmware updates over Wi-Fi, recovery testing | Not started |
 
-Step 1 is the cheap test of the whole idea: it shows, on your own printer,
-whether the printer offers the connection the bridge needs (called "IPP over
-USB") and whether it talks to the ESP32 at all.
+The next thing to prove is printing from the Orange Pi, and through it from
+the PC and the iPhone.
 
 ## What to do next
 
@@ -49,9 +52,9 @@ USB") and whether it talks to the ESP32 at all.
 | Path | What it is |
 |---|---|
 | `firmware/` | The ESP32 firmware (ESP-IDF v5.5.7) |
-| `firmware/components/bridge_core/` | The logic that needs no hardware: reading USB descriptions, building the status report |
+| `firmware/components/bridge_core/` | The logic that needs no hardware: reading USB descriptions, building the status report, passing HTTP to the printer |
 | `firmware/test_host/` | Tests for that logic. They run on a PC |
-| `firmware/main/` | Wi-Fi, USB and the status page |
+| `firmware/main/` | Wi-Fi, USB, the print port and the status page |
 | `host/` | Setup script for the Orange Pi, with its own tests |
 | `docs/hardware.md` | Parts and wiring |
 | `docs/bring-up.md` | Build, flash, and what to check |

@@ -220,3 +220,18 @@ size_t usb_desc_string_to_utf8(const uint8_t *str_desc, size_t len, char *out, s
     out[written] = '\0';
     return written;
 }
+
+int usb_desc_find_channels(const usb_desc_config_t *cfg, uint8_t *indexes, int max)
+{
+    int found = 0;
+    for (uint8_t i = 0; i < cfg->num_interfaces && found < max; i++) {
+        bool taken = false;
+        for (int j = 0; j < found; j++) {
+            taken = taken || cfg->interfaces[indexes[j]].number == cfg->interfaces[i].number;
+        }
+        if (!taken && usb_desc_is_ipp_usb(&cfg->interfaces[i])) {
+            indexes[found++] = i;
+        }
+    }
+    return found;
+}

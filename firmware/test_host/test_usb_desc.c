@@ -419,6 +419,34 @@ static void string_malformed(void)
     CHECK(string_exact(ok, sizeof(ok), NULL, 0) == 0);
 }
 
+static usb_desc_interface_t channel_setting(uint8_t number, uint8_t alt, uint8_t protocol)
+{
+    return (usb_desc_interface_t){
+        .number = number, .alt_setting = alt, .class_code = 7, .subclass = 1, .protocol = protocol,
+        .num_endpoints = 2,
+        .endpoints = {{.address = 0x01, .attributes = 2, .max_packet_size = 64},
+                      {.address = 0x82, .attributes = 2, .max_packet_size = 64}}};
+}
+
+/* The layout of the owner's DCP-T220, as read on 25 December 2026. */
+static void test_find_channels(void)
+{
+    usb_desc_config_t cfg = {.num_interfaces = 6};
+    cfg.interfaces[0] = channel_setting(0, 0, 2);
+    cfg.interfaces[1] = channel_setting(0, 1, 4);
+    cfg.interfaces[2] = channel_setting(1, 0, 2);
+    cfg.interfaces[3] = channel_setting(1, 1, 4);
+    cfg.interfaces[4] = channel_setting(1, 2, 4); /* a second setting of the same interface */
+    cfg.interfaces[5] = channel_setting(2, 0, 2);
+
+    uint8_t found[4] = {0};
+    CHECK(usb_desc_find_channels(&cfg, found, 4) == 2);
+    CHECK(found[0] == 1 && found[1] == 3);
+    CHECK(usb_desc_find_channels(&cfg, found, 1) == 1);
+    cfg.num_interfaces = 1;
+    CHECK(usb_desc_find_channels(&cfg, found, 4) == 0);
+}
+
 int main(void)
 {
     parses_printer_like_device();
@@ -444,5 +472,6 @@ int main(void)
     string_small_buffer();
     string_stops_at_embedded_nul();
     string_malformed();
+    test_find_channels();
     CHECK_DONE();
 }

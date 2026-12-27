@@ -1,11 +1,12 @@
-# Build, flash and check (step 1)
+# Build, flash and check (steps 1 and 2)
 
-**This has not been run on real hardware yet.** The firmware compiles for
-both chips and its logic is tested on a PC. Everything below that involves a
-board or the printer is what should happen, not what has been seen.
+**Seen on a real ESP32-S3 board:** building on a Mac, flashing, joining Wi-Fi,
+the status page, and the print port's answers with no printer connected.
+**Not seen yet:** anything that needs the printer connected to the bridge.
+Those parts below say what should happen.
 
-Step 1 does three things: joins your Wi-Fi, notices the printer on USB, and
-shows what the printer offers on a status page. It does not print or scan.
+The firmware joins your Wi-Fi, notices the printer on USB, shows what the
+printer offers on a status page, and passes print jobs on to it (port 631).
 
 ## 1. Install ESP-IDF v5.5.7
 
@@ -101,11 +102,13 @@ bridge: Printer bridge <version> starting
 usb: Waiting for a USB device
 wifi: Joining Wi-Fi "<your Wi-Fi name>"
 status: Status page ready on port 80
+print: Print port ready on port 631
 wifi: Connected. Status page: http://printer-bridge.local/ or http://192.168.x.x/
-usb: USB device found: 04f9:0474 "Brother" "DCP-T220", full speed, 3 interface(s). IPP over USB: yes
+usb: USB device found: 04f9:0474 "Brother" "DCP-T220", full speed, 5 interface(s). IPP over USB: yes
+usb: Ready to print
 ```
 
-The number of interfaces may differ. The last line appears once the printer
+The number of interfaces may differ. The last two lines appear once the printer
 is switched on and plugged in.
 
 Real lines start with a letter and a time, for example
@@ -146,6 +149,26 @@ Please try each one and note what happened.
 - [ ] **Something else plugged in.** Plug a USB stick in place of the
       printer. The page should show it, with "IPP over USB: no".
 
+### Printing
+
+Do these once "Printer found" works.
+
+- [ ] **The printer answers through the bridge.** From a Mac or the Orange Pi
+      (nothing is printed):
+      `ipptool -tv ipp://printer-bridge.local/ipp/print get-printer-attributes.test`
+      It should list the printer's name and formats and end with `PASS`.
+- [ ] **One page.** Set up the queue with `host/setup-orangepi.sh`
+      ([host/README.md](../host/README.md)) and print a text page. `/log.txt`
+      shows `Passed ... bytes to the printer. It answered HTTP 200`.
+- [ ] **A long document**, 10 pages or more, comes out complete.
+- [ ] **Out of paper.** Print two pages with one sheet loaded. The job waits.
+      Add paper: it continues by itself.
+- [ ] **Unplugged in the middle.** Pull the printer's USB cable during a job.
+      The print queue shows an error, not "completed". Plug it in again: the
+      next job prints without restarting the bridge.
+- [ ] **Cancelled in the middle.** Cancel a long job on the computer. The next
+      job prints normally.
+
 ## 6. What to send back
 
 Whether it worked or not, send me these two, saved from the browser:
@@ -174,4 +197,7 @@ instead, and the name of your board.
 | "No printer found" after the printer was switched off and on | Unplug the printer's USB cable from the bridge and plug it in again. If that is needed every time, tell me. |
 | "IPP over USB: no" with the printer plugged in | The printer does not offer what the bridge needs. Send me `/status.json`; the design has a fallback. |
 | "IPP over USB: not in the part that was read" | The printer has more than one USB configuration and the bridge read only the one in use. Not a final no. Send me `/status.json`. |
+| `HTTP 503` or "The printer is not connected to the bridge" when printing | The bridge does not see the printer. See the "No printer found" rows above. |
+| The bridge sees the printer, but requests hang without an answer | The printer may be stuck on a half-received request, for example after the bridge lost power during a job. Switch the printer off and on. |
+| `The printer did not accept interface` in the log | The printer is there but refused the print channel. Send me `/log.txt`. |
 | `printer-bridge.local` does not open | Use the IP address from the log. Some networks block `.local` names. |

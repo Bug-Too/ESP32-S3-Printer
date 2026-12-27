@@ -20,3 +20,6 @@ CONFIG_USB_HOST_CONTROL_TRANSFER_MAX_SIZE=1024
 
 # Phone browsers send long request headers.
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+
+# The print port needs its own connections next to the status page's (the default is 10 in all).
+CONFIG_LWIP_MAX_SOCKETS=16

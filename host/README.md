@@ -62,13 +62,13 @@ The bridge firmware is built in steps (see the design document).
 
 | Firmware step | What works on the Orange Pi |
 |---|---|
-| 1, Detect (this is where the firmware is now) | `packages` and `check`. `check` shows whether the bridge sees the printer. |
-| 2, Print | `printer`. It needs the printer switched on and answering through the bridge at that moment. |
+| 1, Detect | `packages` and `check`. `check` shows whether the bridge sees the printer. |
+| 2, Print (this is where the firmware is now; a page was printed from a Mac, not yet from the Orange Pi) | `printer`. It needs the printer switched on and answering through the bridge at that moment. |
 | 3, Scan | `scanner`, then `scanimage -L` lists the scanner. |
 
-Until step 2 exists, the bridge has nothing listening on port 631, so
-`printer` fails with a message and `scanner` writes a file that leads nowhere
-yet.
+Until the bridge sees the printer (`check` says so), it answers port 631 with
+"The printer is not connected to the bridge", so `printer` fails with a
+message.
 
 Scanning from the iPhone and from Windows or macOS needs two more programs on
 the Orange Pi (a scan web page, and AirSane). They come with step 3 and are
