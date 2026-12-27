@@ -198,6 +198,7 @@ instead, and the name of your board.
 | "IPP over USB: no" with the printer plugged in | The printer does not offer what the bridge needs. Send me `/status.json`; the design has a fallback. |
 | "IPP over USB: not in the part that was read" | The printer has more than one USB configuration and the bridge read only the one in use. Not a final no. Send me `/status.json`. |
 | `HTTP 503` or "The printer is not connected to the bridge" when printing | The bridge does not see the printer. See the "No printer found" rows above. |
+| A scan started right after another one waits about 10 seconds and fails with error 500 | The printer refuses it while it finishes the scan before. Start it again. |
 | The bridge sees the printer, but requests hang without an answer | The printer may be stuck on a half-received request, for example after the bridge lost power during a job. Switch the printer off and on. |
 | `The printer did not accept interface` in the log | The printer is there but refused the print channel. Send me `/log.txt`. |
 | `printer-bridge.local` does not open | Use the IP address from the log. Some networks block `.local` names. |

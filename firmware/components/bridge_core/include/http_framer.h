@@ -46,9 +46,11 @@ http_head_result_t http_parse_reply(const char *data, size_t len, bool to_head, 
  * Copies a complete request head without the headers that only concern the
  * network connection (Connection, Keep-Alive, Proxy-Connection, Upgrade) and
  * without Expect, which the bridge answers itself.
- * Never longer than the input. `out` needs head->head_len bytes. Returns the new length.
+ * Scan settings sent as text/xml are relabelled application/xml. The DCP-T220
+ * ignores them otherwise and scans at 200 dpi, without the bottom of an A4 page.
+ * Returns the new length, or 0 if it does not fit in `size` bytes.
  */
-size_t http_clean_request(const char *data, const http_head_t *head, char *out);
+size_t http_clean_request(const char *data, const http_head_t *head, char *out, size_t size);
 
 typedef struct {
     http_body_kind_t kind;

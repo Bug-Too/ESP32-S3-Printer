@@ -505,6 +505,29 @@ static void test_bad_requests(void)
     CHECK(w.got_len == 0 && w.claims == 0);
 }
 
+static void test_scan_settings_are_made_readable(void)
+{
+    begin("POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Type: text/xml\r\nContent-Length: 4\r\n\r\n<a/>", OK_REPLY);
+    w.reply_after = 1;
+    relay_result_t r = relay_one(relay);
+    CHECK(r.outcome == RELAY_DONE && r.keep_open && r.body_bytes == 4);
+    CHECK_STR(took(), "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Type: application/xml\r\nContent-Length: 4\r\n\r\n<a/>");
+    CHECK(w.clean == 1);
+
+    /* A head that fits, but no longer does with the longer type. */
+    static char big[RELAY_BUFFER_SIZE + 1];
+    static const char END[] = "\r\n\r\n";
+    memset(big, 'a', RELAY_BUFFER_SIZE);
+    int n = snprintf(big, sizeof(big), "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Type: text/xml\r\nX: ");
+    big[n] = 'a';
+    memcpy(big + RELAY_BUFFER_SIZE - strlen(END), END, sizeof(END));
+    begin(big, OK_REPLY);
+    r = relay_one(relay);
+    CHECK(r.outcome == RELAY_BAD_REQUEST && !r.keep_open);
+    CHECK(got_starts("HTTP/1.1 431 "));
+    CHECK(w.claims == 0);
+}
+
 int main(void)
 {
     relay = malloc(sizeof(*relay));
@@ -527,6 +550,7 @@ int main(void)
     test_nonsense_reply();
     test_reply_without_a_length();
     test_bad_requests();
+    test_scan_settings_are_made_readable();
     free(relay);
     CHECK_DONE();
 }

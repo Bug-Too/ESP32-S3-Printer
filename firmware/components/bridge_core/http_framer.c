@@ -231,10 +231,29 @@ http_head_result_t http_parse_reply(const char *data, size_t len, bool to_head, 
     return HTTP_HEAD_OK;
 }
 
-size_t http_clean_request(const char *data, const http_head_t *head, char *out)
+/* The request that starts a scan. Its body holds the scan settings. */
+static bool starts_a_scan(const char *data, size_t head_len)
 {
+    static const char START[] = "POST /eSCL/ScanJobs ";
+    return head_len >= sizeof(START) - 1 && memcmp(data, START, sizeof(START) - 1) == 0;
+}
+
+/* "text/xml", with or without a "; charset=..." after it. */
+static bool is_text_xml(span_t value)
+{
+    const char *semicolon = memchr(value.text, ';', value.len);
+    if (semicolon != NULL) {
+        value.len = (size_t)(semicolon - value.text);
+    }
+    return span_is(trim(value), "text/xml");
+}
+
+size_t http_clean_request(const char *data, const http_head_t *head, char *out, size_t size)
+{
+    static const char SCAN_TYPE[] = "Content-Type: application/xml\r\n";
     static const char *const DROPPED[] = {"connection", "keep-alive", "proxy-connection", "upgrade",
                                           "expect"};
+    bool scan = starts_a_scan(data, head->head_len);
     size_t written = 0;
     size_t pos = 0;
     while (pos < head->head_len) {
@@ -242,14 +261,23 @@ size_t http_clean_request(const char *data, const http_head_t *head, char *out)
         span_t line = next_line(data, head->head_len, &pos);
         span_t name, value;
         bool drop = false;
+        const char *kept = data + start;
+        size_t kept_len = pos - start;
         if (start > 0 && split_header(line, &name, &value)) {
             for (size_t i = 0; i < sizeof(DROPPED) / sizeof(DROPPED[0]); i++) {
                 drop = drop || span_is(name, DROPPED[i]);
             }
+            if (scan && span_is(name, "content-type") && is_text_xml(value)) {
+                kept = SCAN_TYPE;
+                kept_len = sizeof(SCAN_TYPE) - 1;
+            }
         }
         if (!drop) {
-            memcpy(out + written, data + start, pos - start);
-            written += pos - start;
+            if (kept_len > size - written) {
+                return 0;
+            }
+            memcpy(out + written, kept, kept_len);
+            written += kept_len;
         }
     }
     return written;

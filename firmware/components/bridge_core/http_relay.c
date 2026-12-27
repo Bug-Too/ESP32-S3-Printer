@@ -56,6 +56,13 @@ static bool client_here(job_t *j)
 
 /* ---- Request ---- */
 
+static void refuse_long_head(job_t *j)
+{
+    j->result.outcome = RELAY_BAD_REQUEST;
+    answer(j, "431 Request Header Fields Too Large",
+           "The request headers are too long for the printer bridge.\n");
+}
+
 /* Reads until a whole request head is buffered. False: `outcome` says why not. */
 static bool read_request_head(job_t *j, http_head_t *head)
 {
@@ -72,9 +79,7 @@ static bool read_request_head(job_t *j, http_head_t *head)
             return false;
         }
         if (r->in_len == sizeof(r->in)) {
-            j->result.outcome = RELAY_BAD_REQUEST;
-            answer(j, "431 Request Header Fields Too Large",
-                   "The request headers are too long for the printer bridge.\n");
+            refuse_long_head(j);
             return false;
         }
         int n = j->io->client_read(j->io->ctx, r->in + r->in_len, sizeof(r->in) - r->in_len,
@@ -431,7 +436,12 @@ relay_result_t relay_one(relay_t *relay)
     http_body_t body;
     http_body_start(&body, &request);
     /* The reply buffer is free until the reply starts, so the cleaned head waits there. */
-    size_t head_len = http_clean_request((const char *)relay->in, &request, (char *)relay->out);
+    size_t head_len = http_clean_request((const char *)relay->in, &request, (char *)relay->out,
+                                         sizeof(relay->out));
+    if (head_len == 0) {
+        refuse_long_head(&j);
+        return j.result;
+    }
     consume(relay->in, &relay->in_len, request.head_len);
     if (request.expect_continue && !body.done) {
         static const char GO_ON[] = "HTTP/1.1 100 Continue\r\n\r\n";

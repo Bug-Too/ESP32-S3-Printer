@@ -25,7 +25,7 @@ the printer 5 V (see [docs/hardware.md](docs/hardware.md)).
 | 0. Cable check (optional) | Proves the Orange Pi half with the printer still on its cable | Instructions written, in [host/README.md](host/README.md) |
 | 1. Detect | The bridge joins Wi-Fi, notices the printer, and shows what it supports on a status page | Works on an ESP32-S3 with the owner's printer |
 | 2. Print | Print through the bridge from the PC and the iPhone | One A4 colour page printed correctly from a Mac. **Not yet tried from the Orange Pi, the PC or the iPhone** |
-| 3. Scan | Scan through the bridge | An A4 colour scan at 300 dpi works with a test script. **The Orange Pi's scan program would get 200 dpi with the bottom cut off**; the fix is not written yet (see the [design](docs/superpowers/specs/2026-12-18-printer-bridge-design.md)) |
+| 3. Scan | Scan through the bridge | Full A4 scans at 100, 200 and 300 dpi work with a test script on a Mac. **Not yet tried from the Orange Pi** |
 | 4. Harden | Firmware updates over Wi-Fi, recovery testing | Not started |
 
 The next thing to prove is printing from the Orange Pi, and through it from

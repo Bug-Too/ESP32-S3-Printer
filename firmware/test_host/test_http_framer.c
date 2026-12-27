@@ -94,9 +94,47 @@ static void test_clean_request(void)
                      "Keep-Alive: 5\r\nProxy-Connection: x\r\nUpgrade: TLS/1.2\r\nContent-Length: 3\r\n\r\nabc";
     char out[256];
     CHECK(request(in) == HTTP_HEAD_OK);
-    size_t n = http_clean_request(in, &h, out);
+    size_t n = http_clean_request(in, &h, out, sizeof(out));
     out[n] = '\0';
     CHECK_STR(out, "POST /ipp/print HTTP/1.1\r\nHost: b:631\r\nContent-Length: 3\r\n\r\n");
+}
+
+/* What the printer gets for a request with these first two lines. */
+static const char *cleaned(const char *first_line, const char *type)
+{
+    static char in[256], out[256];
+    snprintf(in, sizeof(in), "%s HTTP/1.1\r\nHost: b\r\n%s\r\nContent-Length: 3\r\n\r\n", first_line, type);
+    CHECK(request(in) == HTTP_HEAD_OK);
+    out[http_clean_request(in, &h, out, sizeof(out) - 1)] = '\0';
+    return out;
+}
+
+static void test_scan_settings_get_the_type_the_printer_reads(void)
+{
+    static const char WANTED[] =
+        "POST /eSCL/ScanJobs HTTP/1.1\r\nHost: b\r\nContent-Type: application/xml\r\nContent-Length: 3\r\n\r\n";
+    CHECK_STR(cleaned("POST /eSCL/ScanJobs", "Content-Type: text/xml"), WANTED);
+    CHECK_STR(cleaned("POST /eSCL/ScanJobs", "content-type:TEXT/XML; charset=utf-8"), WANTED);
+    CHECK_STR(cleaned("POST /eSCL/ScanJobs", "Content-Type: application/xml"), WANTED);
+
+    /* Everything else stays as it came. */
+    CHECK(strstr(cleaned("POST /eSCL/ScanJobs", "Content-Type: text/xmlish"), "text/xmlish") != NULL);
+    CHECK(strstr(cleaned("POST /ipp/print", "Content-Type: text/xml"), "text/xml") != NULL);
+    CHECK(strstr(cleaned("POST /eSCL/ScanJobsX", "Content-Type: text/xml"), "text/xml") != NULL);
+    CHECK(strstr(cleaned("PUT /eSCL/ScanJobs", "Content-Type: text/xml"), "text/xml") != NULL);
+}
+
+static void test_clean_request_needs_room(void)
+{
+    const char *in = "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Type: text/xml\r\n\r\n";
+    char out[128];
+    CHECK(request(in) == HTTP_HEAD_OK);
+    size_t needed = http_clean_request(in, &h, out, sizeof(out));
+    CHECK(needed == strlen(in) + strlen("application") - strlen("text"));
+    CHECK(http_clean_request(in, &h, out, needed) == needed);
+    out[needed - 1] = '#';
+    CHECK(http_clean_request(in, &h, out, needed - 1) == 0);
+    CHECK(out[needed - 1] == '#');
 }
 
 static http_body_t start(http_body_kind_t kind, uint64_t length)
@@ -190,6 +228,8 @@ int main(void)
     test_incomplete_and_bad_heads();
     test_reply_heads();
     test_clean_request();
+    test_scan_settings_get_the_type_the_printer_reads();
+    test_clean_request_needs_room();
     test_length_body();
     test_chunked_body_in_any_split();
     test_bad_chunks();

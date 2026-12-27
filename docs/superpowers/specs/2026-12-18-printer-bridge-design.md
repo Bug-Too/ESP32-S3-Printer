@@ -108,7 +108,8 @@ flowchart TD
 - **Pass-through, port 631.** Each TCP connection on port 631 is tied to one
   of those USB interfaces. Bytes from the network go out the bulk-out
   endpoint, and bytes from the bulk-in endpoint go back to the network.
-  The bridge does not interpret print or scan data.
+  The bridge does not interpret print or scan data. It relabels one request, the
+  start of a scan (see "Not yet proven").
   - Printing: `ipp://printer-bridge.local/ipp/print`
   - Scanning: `http://printer-bridge.local:631/eSCL`
 - **Status page, port 80.** `http://printer-bridge.local/` shows whether the
@@ -290,11 +291,13 @@ Checked on the owner's printer (USB ID `04f9:0474`):
 `Content-Type` it always returned 200 dpi, 1680 x 2195 pixels (the bottom of an
 A4 page is missing), whatever was asked, even for a body that is not XML. With
 `application/xml` it followed the resolution and size (100 and 300 dpi tried).
-`sane-airscan` sends `text/xml`, so step 3 needs the bridge to change this
-header on `POST /eSCL/ScanJobs`. That is not written yet.
+`sane-airscan` sends `text/xml`, so the bridge relabels it as `application/xml`
+on `POST /eSCL/ScanJobs`. This is the one place where it changes what a request
+says. With that, `text/xml` requests for 100, 200 and 300 dpi gave full A4 pages.
 
-One of ten scan requests was refused with a 500 on `POST /eSCL/ScanJobs`, right
-after another scan; the next ones worked. The cause is not known.
+**A scan started right after another one can be refused.** The printer waits
+about 10 seconds and answers 500 to `POST /eSCL/ScanJobs`. The next try works,
+and so did scans started 12 seconds after the last. The bridge passes the 500 on.
 
 Still open: cancelling a real print job or scan, 600 dpi, long jobs, and what
 happens if the bridge loses power during a job (nothing can fill up the request
