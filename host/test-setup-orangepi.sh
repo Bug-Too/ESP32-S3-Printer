@@ -20,7 +20,8 @@ FAKE="$WORK/fake"   # stand-ins for system tools
 BASE="$WORK/base"   # the few ordinary tools the script may use
 CALLS="$WORK/calls" # one line per stand-in call
 SANE="$WORK/sane.d"
-mkdir -p "$FAKE" "$BASE"
+UNITS="$WORK/systemd"
+mkdir -p "$FAKE" "$BASE" "$UNITS"
 
 for tool in cat mkdir mv sed grep rm mktemp chmod dirname basename cmp; do
     ln -s "$(command -v "$tool")" "$BASE/$tool"
@@ -41,6 +42,8 @@ install_fakes() {
     fake lpadmin 'exit "${FAKE_LPADMIN_RC:-0}"'
     # Answers like the real lpstat: "device for NAME: URI", or an error when there is no such queue.
     fake lpstat 'if [ -n "${FAKE_QUEUE_URI:-}" ]; then for a in "$@"; do name="$a"; done; echo "device for $name: $FAKE_QUEUE_URI"; else echo "lpstat: Invalid destination name in list" >&2; exit 1; fi'
+    fake systemctl 'case "$*" in "restart "*) exit "${FAKE_START_RC:-0}" ;; "is-active "*) echo "${FAKE_ACTIVE:-inactive}" ;; esac'
+    fake getent 'if [ -n "${FAKE_NO_NAME:-}" ]; then exit 2; else echo "192.168.1.57 $2"; fi'
     fake curl 'if [ -n "${FAKE_STATUS:-}" ]; then echo "$FAKE_STATUS"; else exit 7; fi'
     # Answers like dpkg-query -W -f='${db:Status-Status}' ipp-usb.
     fake dpkg-query 'if [ -n "${FAKE_IPP_USB:-}" ]; then printf installed; else echo "dpkg-query: no packages found matching ipp-usb" >&2; exit 1; fi'
@@ -50,7 +53,7 @@ install_fakes() {
 SET=() # environment for the next run, as NAME=value
 run() {
     rm -f "$CALLS"; : > "$CALLS"
-    OUT="$(env -i PATH="$FAKE:$BASE" SANE_CONF_DIR="$SANE" "${SET[@]}" "$BASH_BIN" "$SCRIPT" "$@" 2>&1)"
+    OUT="$(env -i PATH="$FAKE:$BASE" SANE_CONF_DIR="$SANE" SYSTEMD_DIR="$UNITS" "${SET[@]}" "$BASH_BIN" "$SCRIPT" "$@" 2>&1)"
     RC=$?
     SET=()
 }
@@ -169,6 +172,43 @@ SET=(BRIDGE_HOST=localhost BRIDGE_PORT=60000 QUEUE=DCP-T220-cable); run scanner
 cable_file_ok() { grep -q -x -F -- '"Brother DCP-T220 (DCP-T220-cable)" = http://localhost:60000/eSCL, eSCL' "$SANE/airscan.conf.d/DCP-T220-cable.conf"; }
 check "scanner, cable-check settings: separate file with those settings" cable_file_ok
 check "scanner, cable-check settings: the bridge file is untouched" same_as_first
+
+# --- replace-cable -----------------------------------------------------------
+
+UNIT="$UNITS/printer-bridge-cable"
+no_units() { [ ! -e "$UNIT.socket" ] && [ ! -e "$UNIT.service" ]; }
+
+SET=(FAKE_UID=1000); run replace-cable
+check "replace-cable without root: refuses" exit_is 1
+check "replace-cable without root: writes nothing" no_units
+
+SET=(FAKE_NO_NAME=1); run replace-cable
+check "replace-cable, the bridge's name is unknown here: refuses" exit_is 1
+check "replace-cable, the bridge's name is unknown here: writes nothing" no_units
+
+SET=(BRIDGE_HOST=localhost); run replace-cable
+check "replace-cable, pointing at itself: refuses" exit_is 1
+check "replace-cable, pointing at itself: writes nothing" no_units
+
+run replace-cable
+check "replace-cable: succeeds" exit_is 0
+check "replace-cable: listens where ipp-usb did, on this computer only" \
+    grep -q -x -F "ListenStream=127.0.0.1:60000" "$UNIT.socket"
+check "replace-cable: passes everything to the bridge" \
+    grep -q "^ExecStart=.*systemd-socket-proxyd .*printer-bridge.local:631$" "$UNIT.service"
+check "replace-cable: starts now" called "systemctl restart printer-bridge-cable.socket"
+check "replace-cable: starts at every boot" called "systemctl enable printer-bridge-cable.socket"
+check "replace-cable: leaves the print queues alone" not_called "lpadmin"
+
+SET=(FAKE_START_RC=1); run replace-cable
+check "replace-cable, the port is taken: fails" exit_is 1
+check "replace-cable, the port is taken: says why" says "60000"
+
+SET=(FAKE_ACTIVE=active); run check
+check "check: says that the bridge stands in for the cable" says "stands in for the printer's USB cable"
+rm -f "$UNIT.socket" "$UNIT.service"
+run check
+check "check, replace-cable never used: does not mention it" not_called "systemctl"
 
 # --- settings are checked before anything runs -------------------------------
 

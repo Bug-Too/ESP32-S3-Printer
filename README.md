@@ -15,7 +15,8 @@ Wi-Fi and the printer's USB port.
 
 **Step 2 of 4. The bridge talks to the real printer (27 December 2026): it
 finds the DCP-T220 on USB, and one A4 colour page was printed and scanned
-through it over Wi-Fi, from a Mac. The Orange Pi has not been tried yet.**
+through it over Wi-Fi, from a Mac. The Orange Pi prints and scans through it
+too. The iPhone and the PC have not been tried yet.**
 
 The board first needed its `USB-OTG` pads joined, so that its USB socket gives
 the printer 5 V (see [docs/hardware.md](docs/hardware.md)).
@@ -24,12 +25,12 @@ the printer 5 V (see [docs/hardware.md](docs/hardware.md)).
 |---|---|---|
 | 0. Cable check (optional) | Proves the Orange Pi half with the printer still on its cable | Instructions written, in [host/README.md](host/README.md) |
 | 1. Detect | The bridge joins Wi-Fi, notices the printer, and shows what it supports on a status page | Works on an ESP32-S3 with the owner's printer |
-| 2. Print | Print through the bridge from the PC and the iPhone | One A4 colour page printed correctly from a Mac. **Not yet tried from the Orange Pi, the PC or the iPhone** |
-| 3. Scan | Scan through the bridge | Full A4 scans at 100, 200 and 300 dpi work with a test script on a Mac. **Not yet tried from the Orange Pi** |
+| 2. Print | Print through the bridge from the PC and the iPhone | One A4 colour page printed correctly from a Mac. One page printed from the Orange Pi's shared print queue: the printer reported it complete. **Not yet tried from the PC or the iPhone** |
+| 3. Scan | Scan through the bridge | Full A4 scans at 100, 200 and 300 dpi work with a test script on a Mac. The Orange Pi scans at 100 and 300 dpi, also through the owner's scan web page |
 | 4. Harden | Firmware updates over Wi-Fi, recovery testing | Updates over Wi-Fi work, and the bridge goes back by itself when new firmware fails. Other recovery tests not started |
 
-The next thing to prove is printing from the Orange Pi, and through it from
-the PC and the iPhone.
+The next thing to prove is printing through the Orange Pi from the PC and the
+iPhone.
 
 ## What to do next
 

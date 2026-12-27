@@ -3,7 +3,8 @@
 # Sets up the Orange Pi (or any Debian or Ubuntu family computer) to print
 # and scan through the printer bridge.
 #
-# FIRST DRAFT. Not yet run on a real Orange Pi. Read host/README.md first.
+# Only 'replace-cable' and 'check' have been run on a real Orange Pi so far.
+# Read host/README.md first.
 #
 # It never changes or removes a print queue that already exists, and it never
 # installs ipp-usb: only the packages listed below, not the extras they recommend.
@@ -14,6 +15,10 @@ BRIDGE_HOST="${BRIDGE_HOST:-printer-bridge.local}"
 BRIDGE_PORT="${BRIDGE_PORT:-631}"
 QUEUE="${QUEUE:-DCP-T220-bridge}"
 SANE_CONF_DIR="${SANE_CONF_DIR:-/etc/sane.d}"
+SYSTEMD_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
+
+CABLE_UNIT=printer-bridge-cable
+CABLE_PORT=60000 # where ipp-usb offers a printer that is plugged in by USB
 
 PACKAGES=(cups cups-filters avahi-daemon libnss-mdns sane-utils sane-airscan curl)
 
@@ -25,6 +30,10 @@ Commands:
   packages   install the printing and scanning software (needs sudo)
   printer    add the print queue "$QUEUE" and share it (needs sudo)
   scanner    tell the scanning software where the scanner is (needs sudo)
+  replace-cable
+             for a computer that used the printer over USB with ipp-usb: passes
+             localhost:$CABLE_PORT on to the bridge, so everything that worked over
+             the cable keeps working unchanged (needs sudo)
   check      show what the bridge, the print queue and the scanner report
 
 Settings, as environment variables:
@@ -135,6 +144,57 @@ CONF
     echo "Wrote $file: the scanner is at $SCAN_ADDRESS"
 }
 
+cmd_replace-cable() {
+    need_root
+    have systemctl || die 1 "This command needs systemd."
+    if bridge_is_this_computer; then
+        die 1 "BRIDGE_HOST must be the bridge, not this computer."
+    fi
+    getent hosts "$BRIDGE_HOST" >/dev/null ||
+        die 1 "This computer cannot find $BRIDGE_HOST. Run the 'packages' command first,
+or give the bridge a fixed address in your router and use BRIDGE_HOST=<address>."
+
+    cat >"$SYSTEMD_DIR/$CABLE_UNIT.socket" <<CONF
+# Written by setup-orangepi.sh, which rewrites it on every run.
+[Unit]
+Description=Printer bridge in place of the printer's USB cable
+
+[Socket]
+ListenStream=127.0.0.1:$CABLE_PORT
+
+[Install]
+WantedBy=sockets.target
+CONF
+    cat >"$SYSTEMD_DIR/$CABLE_UNIT.service" <<CONF
+# Written by setup-orangepi.sh, which rewrites it on every run.
+[Unit]
+Description=Printer bridge in place of the printer's USB cable
+Requires=$CABLE_UNIT.socket
+After=$CABLE_UNIT.socket network-online.target avahi-daemon.service
+
+[Service]
+DynamicUser=yes
+ExecStart=/lib/systemd/systemd-socket-proxyd --exit-idle-time=60s $BRIDGE_HOST:$BRIDGE_PORT
+CONF
+    systemctl daemon-reload
+    systemctl stop "$CABLE_UNIT.service"
+    systemctl restart "$CABLE_UNIT.socket" ||
+        die 1 "Port $CABLE_PORT could not be opened. If the printer is still plugged into this
+computer, unplug it: ipp-usb uses the same port."
+    systemctl enable "$CABLE_UNIT.socket"
+    echo "localhost:$CABLE_PORT now leads to the printer through $BRIDGE_HOST."
+}
+
+report_cable() {
+    [ -e "$SYSTEMD_DIR/$CABLE_UNIT.socket" ] || return 0
+    echo "USB cable"
+    if [ "$(systemctl is-active "$CABLE_UNIT.socket")" = active ]; then
+        echo "  The bridge stands in for the printer's USB cable at localhost:$CABLE_PORT."
+    else
+        echo "  $CABLE_UNIT.socket is not running, so localhost:$CABLE_PORT does not reach the bridge."
+    fi
+}
+
 report_bridge() {
     echo "Bridge"
     if bridge_is_this_computer; then
@@ -214,6 +274,7 @@ report_scanners() {
 cmd_check() {
     report_bridge
     report_queue
+    report_cable
     report_scanners
     report_ipp_usb
 }
@@ -224,7 +285,7 @@ if [ $# -ne 1 ]; then
 fi
 
 case "$1" in
-packages | printer | scanner | check) ;;
+packages | printer | scanner | replace-cable | check) ;;
 *)
     echo "Unknown command: $1" >&2
     usage >&2
