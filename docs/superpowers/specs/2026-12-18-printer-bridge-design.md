@@ -122,7 +122,8 @@ flowchart TD
 - Reconnects to Wi-Fi forever, with a growing delay between tries.
 - Handles the printer being switched off, switched on or re-plugged at any
   time.
-- Later: firmware updates over Wi-Fi.
+- Takes firmware updates over Wi-Fi (`/update` on port 80), signed by the
+  owner. Goes back by itself when the new firmware cannot be reached.
 
 ### The Orange Pi
 
@@ -240,7 +241,6 @@ afterwards and can be changed:
 - Buffer sizes, task layout and timeouts.
 - Whether the pass-through needs the fixes that the Linux `ipp-usb` program
   applies for awkward printers, such as rewriting the `Host` header.
-- The firmware update mechanism.
 - Whether the Orange Pi script builds scan tools from source or uses packages,
   depending on the OS release found.
 
@@ -327,3 +327,21 @@ printer:
 - AirSane: https://github.com/SimulPiscator/AirSane
 - ESP-IDF USB host library:
   https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32s3/api-reference/peripherals/usb_host.html
+
+## Decided for updates over Wi-Fi (27 December 2026)
+
+- **A signature, not a password.** The link is plain HTTP, so a password could
+  be read on the network, and any secret built into the firmware could be read
+  from it. The owner's computer signs instead (ECDSA, P-256) and the bridge
+  holds only the public key.
+- **Each signature works once.** It covers the file's SHA-256 and a number the
+  bridge hands out for one use within 5 minutes, so a recorded update cannot be
+  sent again to bring back old firmware.
+- **New firmware runs on trial.** ESP-IDF's rollback keeps the old firmware
+  until the new one has been on Wi-Fi, ready to take another update, for 15
+  seconds. After 3 minutes without that, or any restart, the old one runs.
+- **Pushed from the computer, not fetched by the bridge.** The firmware
+  contains the Wi-Fi password, so it must not be put on a public server.
+- **The file is not encrypted on its way.** Someone who can already read the
+  home network's traffic could read the Wi-Fi password from it. Accepted for
+  now: it is the password of the network they are on.

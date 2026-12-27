@@ -10,3 +10,7 @@ firmware/sdkconfig.old
 
 # Local settings: Wi-Fi name and password. Never commit.
 firmware/sdkconfig.defaults.local
+
+# The key that signs updates over Wi-Fi. The private half must never leave this computer.
+firmware/update_private_key.pem
+firmware/update_public_key.txt

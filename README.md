@@ -26,7 +26,7 @@ the printer 5 V (see [docs/hardware.md](docs/hardware.md)).
 | 1. Detect | The bridge joins Wi-Fi, notices the printer, and shows what it supports on a status page | Works on an ESP32-S3 with the owner's printer |
 | 2. Print | Print through the bridge from the PC and the iPhone | One A4 colour page printed correctly from a Mac. **Not yet tried from the Orange Pi, the PC or the iPhone** |
 | 3. Scan | Scan through the bridge | Full A4 scans at 100, 200 and 300 dpi work with a test script on a Mac. **Not yet tried from the Orange Pi** |
-| 4. Harden | Firmware updates over Wi-Fi, recovery testing | Not started |
+| 4. Harden | Firmware updates over Wi-Fi, recovery testing | Updates over Wi-Fi work, and the bridge goes back by itself when new firmware fails. Other recovery tests not started |
 
 The next thing to prove is printing from the Orange Pi, and through it from
 the PC and the iPhone.
@@ -45,6 +45,9 @@ the PC and the iPhone.
   scanner app. Windows and macOS have built-in network scanning.
 - The Wi-Fi name and password are typed into a file that git ignores. They
   are built into the firmware and never enter this repository.
+- **Updates** go over Wi-Fi after the first flash by cable
+  ([docs/bring-up.md](docs/bring-up.md#7-updating-over-wi-fi)). Only the
+  computer that holds the update key can send them.
 - No Brother software is used anywhere.
 
 ## What is in here
@@ -53,8 +56,9 @@ the PC and the iPhone.
 |---|---|
 | `firmware/` | The ESP32 firmware (ESP-IDF v5.5.7) |
 | `firmware/components/bridge_core/` | The logic that needs no hardware: reading USB descriptions, building the status report, passing HTTP to the printer |
+| `firmware/update.sh` | Sends new firmware to the bridge over Wi-Fi |
 | `firmware/test_host/` | Tests for that logic. They run on a PC |
-| `firmware/main/` | Wi-Fi, USB, the print port and the status page |
+| `firmware/main/` | Wi-Fi, USB, the print port, the status page and updates |
 | `host/` | Setup script for the Orange Pi, with its own tests |
 | `docs/hardware.md` | Parts and wiring |
 | `docs/bring-up.md` | Build, flash, and what to check |

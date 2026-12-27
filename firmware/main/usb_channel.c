@@ -48,6 +48,7 @@ static usb_device_handle_t s_device; /* NULL = no printer attached */
 static volatile bool s_gone;         /* unplugged, but not all channels are given back yet */
 static usb_channel_t s_channels[MAX_CHANNELS];
 static int s_count;
+static bool s_held; /* no new claims; protected by s_lock */
 
 /* ---- Transfers ---- */
 
@@ -280,7 +281,7 @@ relay_io_result_t usb_channel_claim(usb_channel_t **out, uint32_t timeout_ms)
     for (uint32_t waited = 0; ch == NULL; waited += CLAIM_POLL_MS) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         bool usable = s_count > 0 && !s_gone;
-        for (int i = 0; usable && ch == NULL && i < s_count; i++) {
+        for (int i = 0; usable && !s_held && ch == NULL && i < s_count; i++) {
             if (!s_channels[i].in_use) {
                 ch = &s_channels[i];
                 ch->in_use = true;
@@ -317,6 +318,25 @@ void usb_channel_release(usb_channel_t *ch, bool clean)
         usb_channel_has_data(ch);
     }
     set_free(ch);
+}
+
+bool usb_channels_hold(void)
+{
+    bool idle = true;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < s_count; i++) {
+        idle = idle && !s_channels[i].in_use;
+    }
+    s_held = s_held || idle;
+    xSemaphoreGive(s_lock);
+    return idle;
+}
+
+void usb_channels_resume(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_held = false;
+    xSemaphoreGive(s_lock);
 }
 
 relay_io_result_t usb_channel_send(usb_channel_t *ch, const uint8_t *data, size_t len)

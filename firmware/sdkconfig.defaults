@@ -23,3 +23,6 @@ CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
 
 # The print port needs its own connections next to the status page's (the default is 10 in all).
 CONFIG_LWIP_MAX_SOCKETS=16
+
+# New firmware sent over Wi-Fi runs on trial. The bridge goes back if it does not work.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

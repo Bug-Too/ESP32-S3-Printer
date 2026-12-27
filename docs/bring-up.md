@@ -69,6 +69,19 @@ into the firmware.
 **If you change this file later**, delete `firmware/sdkconfig` and build
 again. Otherwise the old values stay in use.
 
+### The update key (optional)
+
+To send later firmware over Wi-Fi instead of the cable, run this once before
+you build:
+
+```
+firmware/update.sh key
+```
+
+It needs a Mac or Linux. It makes `firmware/update_private_key.pem`, which
+stays on this computer, and `firmware/update_public_key.txt`, which is built
+into the firmware. Git ignores both. Without a key, updates over Wi-Fi are off.
+
 ## 3. Build and flash
 
 Wire the board first: [hardware.md](hardware.md). Connect the board's "UART"
@@ -120,7 +133,8 @@ Wi-Fi. If the name does not work, use the IP address from the log. The page
 should show the chain "You, Wi-Fi, Bridge, USB, Printer" with both links
 solid, and the line **IPP over USB: yes**.
 
-The page has no password. Anyone on your Wi-Fi can read it.
+The page has no password. Anyone on your Wi-Fi can read it. Changing the
+firmware is different: that needs your update key (section 7).
 
 ## 5. Checks
 
@@ -182,6 +196,38 @@ serial number. They do not contain the Wi-Fi password.
 If the status page never appears, send the serial log from the terminal
 instead, and the name of your board.
 
+## 7. Updating over Wi-Fi
+
+This works once firmware built with your update key (section 2) has been
+flashed by cable. If the bridge was flashed before you made the key, flash it
+by cable once more: that also replaces the part that starts the firmware,
+which cannot be done over Wi-Fi.
+
+```
+idf.py -C firmware build
+firmware/update.sh send
+```
+
+It takes about a minute and ends with `Done. The bridge runs the new firmware.`
+
+- **Not during a job.** The bridge refuses while it is passing something to the
+  printer. It cannot see the pause between two parts of a scan or a print job,
+  so wait until the printer is done. Printing waits or fails during an update.
+- **If the transfer breaks off**, the bridge keeps its firmware. Send it again.
+- **If the new firmware does not work**, the bridge goes back to the one
+  before. The new firmware has 3 minutes to join Wi-Fi and stay on it for 15
+  seconds. A crash or a power cut before that also sends it back. It only
+  checks that the bridge can be reached, not that printing works.
+- **Keep the router on** during an update. Without Wi-Fi, good firmware is
+  sent back too.
+- **Wi-Fi name or password changed?** The bridge must still be on the old Wi-Fi
+  to receive the new settings. If it is not, use the cable.
+- **Keep the key.** Whoever has `update_private_key.pem` can replace the
+  firmware. If you lose it, make a new one and flash once by cable.
+
+If `printer-bridge.local` does not work, name the address:
+`BRIDGE_HOST=192.168.x.x firmware/update.sh send`
+
 ## If something goes wrong
 
 | What you see | Likely cause |
@@ -201,4 +247,7 @@ instead, and the name of your board.
 | A scan started right after another one waits about 10 seconds and fails with error 500 | The printer refuses it while it finishes the scan before. Start it again. |
 | The bridge sees the printer, but requests hang without an answer | The printer may be stuck on a half-received request, for example after the bridge lost power during a job. Switch the printer off and on. |
 | `The printer did not accept interface` in the log | The printer is there but refused the print channel. Send me `/log.txt`. |
+| `Updates over Wi-Fi are off` | The firmware was built without an update key. See section 2, then build and flash by cable. |
+| `The signature is wrong or too old` when updating | The bridge was flashed with a different key, or another computer asked for an update at the same moment. Try once more, then flash by cable. |
+| `The new firmware did not work` when updating | It crashed or did not reach Wi-Fi, and the old firmware runs again. The serial log of the new firmware shows why. |
 | `printer-bridge.local` does not open | Use the IP address from the log. Some networks block `.local` names. |

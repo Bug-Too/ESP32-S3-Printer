@@ -7,6 +7,7 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "log_capture.h"
+#include "updater.h"
 
 #define STATUS_PORT 80
 
@@ -75,6 +76,7 @@ void status_server_start(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = STATUS_PORT;
+    config.stack_size = UPDATER_STACK_BYTES;
     /* A browser tab left open must not lock other people out. */
     config.lru_purge_enable = true;
 
@@ -97,5 +99,6 @@ void status_server_start(void)
             ESP_LOGE(TAG, "Could not serve %s (%s)", ROUTES[i].uri, esp_err_to_name(err));
         }
     }
+    updater_add_routes(server);
     ESP_LOGI(TAG, "Status page ready on port %d", STATUS_PORT);
 }

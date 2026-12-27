@@ -42,6 +42,14 @@ relay_io_result_t usb_channel_claim(usb_channel_t **out, uint32_t timeout_ms);
 /* `clean` false resets the channel. That drops leftover bytes, but the DCP-T220 does not forget a half-received request. */
 void usb_channel_release(usb_channel_t *ch, bool clean);
 
+/*
+ * Keeps every channel from being claimed, for a restart that must not cut off a
+ * job. False: a request is under way, and nothing changed. While held, claims
+ * wait as if the printer were busy.
+ */
+bool usb_channels_hold(void);
+void usb_channels_resume(void);
+
 /* These four follow the printer_* functions of relay_io_t. */
 relay_io_result_t usb_channel_send(usb_channel_t *ch, const uint8_t *data, size_t len);
 relay_io_result_t usb_channel_sent(usb_channel_t *ch, uint32_t timeout_ms);

@@ -41,11 +41,11 @@ jobs:
           path: firmware
 
   shellcheck:
-    name: Orange Pi script
+    name: Shell scripts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Lint
-        run: shellcheck host/*.sh
+        run: shellcheck host/*.sh firmware/update.sh
       - name: Test against stand-ins
         run: host/test-setup-orangepi.sh

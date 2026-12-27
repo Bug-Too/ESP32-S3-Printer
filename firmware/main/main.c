@@ -11,6 +11,7 @@
 #include "nvs_flash.h"
 #include "print_server.h"
 #include "status_server.h"
+#include "updater.h"
 #include "usb_printer.h"
 #include "wifi_sta.h"
 
@@ -37,6 +38,7 @@ void app_main(void)
     ESP_LOGI(TAG, "Printer bridge %s starting", esp_app_get_description()->version);
 
     bridge_state_init();
+    updater_watch_trial();
     start_storage();
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
